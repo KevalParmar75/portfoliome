@@ -30,7 +30,6 @@ SECRET_KEY = 'REMOVED_ROTATED_SECRET_KEY'
 # SECURITY WARNING: don't run with debug turned on in production!
 # Turns DEBUG off if we are on the live server!
 DEBUG = os.environ.get('DEBUG', 'True') == 'True'
-
 # Allow all hosts for now so Render and Vercel can connect easily
 ALLOWED_HOSTS = ['*']
 
