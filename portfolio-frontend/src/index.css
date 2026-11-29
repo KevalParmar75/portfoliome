@@ -62,10 +62,26 @@ body {
   background: rgba(0, 0, 0, 0.15);
 }
 
-/* ── Selection ────────────────────────────────────────────────────────────── */
+/* ── Selection & Keyboard Focus ───────────────────────────────────────────── */
 ::selection {
   background: rgba(0, 0, 0, 0.35);
   color: var(--color-text-primary);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-text-accent);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-pulse,
+  .animate-ping,
+  .chat-icon-ping {
+    animation: none !important;
+  }
 }
 
 /* ── Rich Markdown Typography ────────────────────────────────────────────── */
@@ -197,7 +213,7 @@ body {
   color: var(--color-text-soft);
   padding: 0.15rem 0.35rem;
   border-radius: 0.25rem;
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: 0.88em;
 }
 

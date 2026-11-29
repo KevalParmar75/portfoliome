@@ -73,9 +73,9 @@ const LiquidSectionDivider = ({ label }: { label?: string }) => {
         transition={{ duration: 0.6, ease: EASE, delay: 0.25 }}
         className="liquid-divider-pill px-3.5 py-1 rounded-full flex items-center gap-2 shrink-0"
       >
-        <span className="w-1.5 h-1.5 rounded-full bg-vermilion shadow-[0_0_8px_#E98259]" />
+        <span className="w-1.5 h-1.5 rounded-full bg-vermilion shadow-[0_0_8px_#E98259]" aria-hidden="true" />
         {label && (
-          <span className="font-mono text-[9px] tracking-[0.28em] uppercase text-ivory-soft/90">
+          <span className="font-mono text-[11px] tracking-[0.24em] uppercase text-ivory-soft/90">
             {label}
           </span>
         )}
@@ -127,7 +127,7 @@ const DescriptionText = ({ text }: { text: string }) => {
           initial={{ opacity: 1, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.55, ease: EASE, delay: pi * 0.06 }}
-          className="text-ivory font-light text-base md:text-lg leading-relaxed drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]"
+          className="text-ivory font-normal text-base md:text-[17px] leading-relaxed max-w-prose"
         >
           {para}
         </motion.p>
@@ -138,27 +138,32 @@ const DescriptionText = ({ text }: { text: string }) => {
 
 // ─── Animated Title ───────────────────────────────────────────────────────────
 const AnimatedTitle = ({ text }: { text: string }) => {
-  const words = text.split(" ");
+  const words = text.trim().split(/\s+/);
   return (
     <h1
-      className="display-title leading-tight py-1 drop-shadow-[0_4px_24px_rgba(0,0,0,0.75)]"
+      className="hero-display text-balance py-1 drop-shadow-[0_6px_28px_rgba(0,0,0,0.75)]"
       aria-label={text}
     >
-      {words.map((word, wi) => (
-        <span
-          key={wi}
-          className="inline-block mr-[0.25em] align-bottom pb-[0.08em] -mb-[0.08em]"
-        >
-          <motion.span
-            className="inline-block will-change-transform"
-            initial={{ y: 10, rotate: 1.2, opacity: 1 }}
-            animate={{ y: 0, rotate: 0, opacity: 1 }}
-            transition={{ duration: 0.65, ease: EASE, delay: wi * 0.055 }}
+      {words.map((word, wi) => {
+        const isLast = wi === words.length - 1 && words.length > 1;
+        return (
+          <span
+            key={wi}
+            className="inline-block mr-[0.25em] last:mr-0 align-bottom pb-[0.08em] -mb-[0.08em]"
           >
-            {word}
-          </motion.span>
-        </span>
-      ))}
+            <motion.span
+              className={`inline-block will-change-transform ${
+                isLast ? "font-serif italic font-normal text-vermilion" : ""
+              }`}
+              initial={{ y: 10, rotate: 1.2, opacity: 1 }}
+              animate={{ y: 0, rotate: 0, opacity: 1 }}
+              transition={{ duration: 0.65, ease: EASE, delay: wi * 0.055 }}
+            >
+              {word}
+            </motion.span>
+          </span>
+        );
+      })}
     </h1>
   );
 };
@@ -176,8 +181,8 @@ const TechItem = ({ tech, idx }: { tech: string; idx: number }) => {
       transition={{ duration: 0.4, ease: EASE, delay: idx * 0.045 }}
       className="flex items-start gap-3 group"
     >
-      <span className="text-vermilion mt-[3px] text-[10px] shrink-0 transition-opacity">▸</span>
-      <span className="font-mono text-xs md:text-sm text-ivory-soft leading-relaxed group-hover:text-ivory transition-colors duration-200 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+      <span className="text-vermilion mt-[3px] text-xs shrink-0 transition-opacity" aria-hidden="true">▸</span>
+      <span className="font-mono text-xs md:text-sm text-ivory-soft leading-relaxed group-hover:text-ivory transition-colors duration-200">
         {tech}
       </span>
     </motion.li>
@@ -203,10 +208,10 @@ const ActionButton = ({
     whileHover={{ y: -2, scale: 1.02 }}
     whileTap={{ scale: 0.97 }}
     transition={{ type: "spring", stiffness: 350, damping: 20 }}
-    className={primary ? "liquid-pill-primary" : "liquid-pill-secondary"}
+    className={`${primary ? "liquid-pill-primary" : "liquid-pill-secondary"} min-h-[44px] px-6 py-3`}
   >
-    <span className="text-vermilion">{icon}</span>
-    <span className="font-mono text-xs tracking-[0.1em] uppercase text-ivory">{label}</span>
+    <span className="text-vermilion" aria-hidden="true">{icon}</span>
+    <span className="text-sm font-medium text-ivory">{label}</span>
   </motion.a>
 );
 
@@ -223,7 +228,8 @@ const ImageCarousel = ({
   const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
-    setIsMounted(true);
+    const frame = window.requestAnimationFrame(() => setIsMounted(true));
+    return () => window.cancelAnimationFrame(frame);
   }, []);
   const ref = useRef(null);
   const inView = useInView(ref, { once: true, amount: 0.2 });
@@ -261,7 +267,7 @@ const ImageCarousel = ({
       className="mb-8"
     >
       <div className="flex items-center gap-4 mb-5">
-        <h2 className="font-mono text-[10px] md:text-[11px] tracking-[0.35em] uppercase text-vermilion">
+        <h2 className="font-mono text-[11px] tracking-[0.35em] uppercase text-vermilion">
           Visual Overview
         </h2>
         <span className="liquid-divider-line flex-1 max-w-[160px]" />
@@ -270,7 +276,7 @@ const ImageCarousel = ({
       <LiquidGlassCard borderRadius={26} zoom={0.9} className="p-3 sm:p-4">
         <div className="relative group rounded-2xl overflow-hidden bg-[#000000]/55 border border-white/[0.08] aspect-video w-full flex items-center justify-center">
           {/* Counter */}
-          <div className="absolute top-3 right-3 z-20 px-3 py-1 rounded-full bg-[#000000]/75 border border-white/12 backdrop-blur-md font-mono text-[10px] text-vermilion tracking-widest">
+          <div className="absolute top-3 right-3 z-20 px-3 py-1 rounded-full bg-[#000000]/75 border border-white/12 backdrop-blur-md font-mono text-[11px] text-vermilion tracking-widest tabular-nums">
             {String(idx + 1).padStart(2, "0")} / {String(images.length).padStart(2, "0")}
           </div>
 
@@ -281,9 +287,9 @@ const ImageCarousel = ({
               aria-label="Previous screenshot"
               whileHover={{ scale: 1.08 }}
               whileTap={{ scale: 0.95 }}
-              className="liquid-icon-box absolute left-3 z-20 p-2.5 rounded-xl text-ivory-soft hover:text-ivory transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
+              className="liquid-icon-box absolute left-3 z-20 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-ivory-soft hover:text-ivory transition-all opacity-80 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
             >
-              <FiChevronLeft size={20} />
+              <FiChevronLeft size={20} aria-hidden="true" />
             </motion.button>
           )}
 
@@ -330,9 +336,9 @@ const ImageCarousel = ({
               aria-label="Next screenshot"
               whileHover={{ scale: 1.08 }}
               whileTap={{ scale: 0.95 }}
-              className="liquid-icon-box absolute right-3 z-20 p-2.5 rounded-xl text-ivory-soft hover:text-ivory transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
+              className="liquid-icon-box absolute right-3 z-20 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-ivory-soft hover:text-ivory transition-all opacity-80 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
             >
-              <FiChevronRight size={20} />
+              <FiChevronRight size={20} aria-hidden="true" />
             </motion.button>
           )}
 
@@ -378,13 +384,13 @@ const ImageCarousel = ({
                   e.stopPropagation();
                   setLightboxOpen(false);
                 }}
-                className="liquid-icon-box absolute top-4 right-4 sm:top-6 sm:right-6 z-[120] p-2.5 rounded-xl text-ivory-soft hover:text-ivory active:scale-95 transition cursor-pointer"
+                className="liquid-icon-box absolute top-4 right-4 sm:top-6 sm:right-6 z-[120] min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-ivory-soft hover:text-ivory active:scale-95 transition cursor-pointer"
                 aria-label="Close full screen image"
               >
-                <FiX size={22} />
+                <FiX size={22} aria-hidden="true" />
               </button>
 
-              <div className="absolute top-4 left-4 sm:top-6 sm:left-6 z-[120] px-3.5 py-1.5 rounded-full bg-[#000000]/80 border border-white/12 backdrop-blur-md font-mono text-[10px] text-vermilion tracking-widest">
+              <div className="absolute top-4 left-4 sm:top-6 sm:left-6 z-[120] px-3.5 py-1.5 rounded-full bg-[#000000]/80 border border-white/12 backdrop-blur-md font-mono text-[11px] text-vermilion tracking-widest tabular-nums">
                 {String(idx + 1).padStart(2, "0")} / {String(images.length).padStart(2, "0")}
               </div>
 
@@ -446,7 +452,7 @@ const ImageCarousel = ({
 
 // ─── Meta chip ────────────────────────────────────────────────────────────────
 const MetaChip = ({ children }: { children: React.ReactNode }) => (
-  <span className="liquid-chip px-4 py-1.5 rounded-full font-mono text-[10px] tracking-[0.2em] uppercase text-ivory-soft">
+  <span className="liquid-chip px-4 py-1.5 rounded-full font-mono text-[11px] tracking-[0.18em] uppercase text-ivory-soft tabular-nums">
     {children}
   </span>
 );
@@ -498,7 +504,7 @@ const ProjectHero = ({
           transition={{ duration: 0.4 }}
           className="flex items-center gap-4 mb-5"
         >
-          <span className="font-mono text-[10px] md:text-[11px] tracking-[0.35em] uppercase text-vermilion">
+          <span className="font-mono text-[11px] tracking-[0.35em] uppercase text-vermilion">
             project.details
           </span>
           <span className="liquid-divider-line flex-1 max-w-[160px]" />
@@ -571,21 +577,21 @@ const RelatedProjects = ({ projects }: { projects: BaseProject[] }) => {
       >
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-3">
-            <span className="w-1.5 h-1.5 rounded-full bg-vermilion shadow-[0_0_8px_#E98259]" />
-            <h2 className="font-mono text-[10px] md:text-[11px] tracking-[0.35em] uppercase text-vermilion">
+            <span className="w-1.5 h-1.5 rounded-full bg-vermilion shadow-[0_0_8px_#E98259]" aria-hidden="true" />
+            <h2 className="font-mono text-[11px] tracking-[0.35em] uppercase text-vermilion">
               Related Projects
             </h2>
           </div>
           <div className="flex flex-wrap gap-4 text-xs font-mono">
             <Link
               to="/"
-              className="text-ivory-soft hover:text-vermilion underline decoration-white/20 underline-offset-4 transition-colors"
+              className="py-1.5 text-ivory-soft hover:text-vermilion underline decoration-white/20 underline-offset-4 transition-colors"
             >
               All portfolio projects
             </Link>
             <Link
               to="/freelance"
-              className="text-ivory-soft hover:text-vermilion underline decoration-white/20 underline-offset-4 transition-colors"
+              className="py-1.5 text-ivory-soft hover:text-vermilion underline decoration-white/20 underline-offset-4 transition-colors"
             >
               Hire for AI development
             </Link>
@@ -603,7 +609,7 @@ const RelatedProjects = ({ projects }: { projects: BaseProject[] }) => {
             >
               <div className="relative flex items-start justify-between gap-5">
                 <div className="min-w-0">
-                  <h3 className="font-serif italic text-2xl md:text-3xl text-ivory leading-tight transition-transform duration-500 group-hover:translate-x-1.5 drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
+                  <h3 className="font-serif italic font-normal text-2xl md:text-3xl text-ivory leading-tight transition-transform duration-500 group-hover:translate-x-1.5 drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
                     <Link
                       to={`/projects/${rel.slug}`}
                       onClick={(e) => e.stopPropagation()}
@@ -612,11 +618,11 @@ const RelatedProjects = ({ projects }: { projects: BaseProject[] }) => {
                       {rel.title}
                     </Link>
                   </h3>
-                  <p className="mt-3 text-sm text-ivory-soft font-light leading-relaxed drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]">
+                  <p className="mt-3 text-sm text-ivory-soft font-normal leading-relaxed">
                     {getProjectHomeTeaser(rel)}
                   </p>
                 </div>
-                <div className="liquid-icon-box w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-all duration-500 group-hover:border-vermilion/50 group-hover:bg-vermilion/15 group-hover:rotate-45">
+                <div className="liquid-icon-box w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-all duration-500 group-hover:border-vermilion/50 group-hover:bg-vermilion/15 group-hover:rotate-45" aria-hidden="true">
                   <FiArrowUpRight className="text-base text-vermilion group-hover:text-ivory transition-colors duration-300" />
                 </div>
               </div>
@@ -641,7 +647,7 @@ const LoadingSkeleton = () => (
         animate={{ rotate: 360 }}
         transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
       />
-      <p className="font-mono text-[10px] text-ivory-faint tracking-[0.3em] uppercase">
+      <p className="font-mono text-[11px] text-ivory-dim tracking-[0.28em] uppercase">
         loading_project
       </p>
     </motion.div>
@@ -662,6 +668,7 @@ const SelectorTabs = ({
     {options.map((opt) => (
       <motion.button
         key={opt.value}
+        type="button"
         onClick={() => onChange(opt.value)}
         whileTap={{ scale: 0.96 }}
         className={`selector-tab ${value === opt.value ? "selector-tab-active" : ""}`}
@@ -695,11 +702,13 @@ export default function ProjectDetails() {
   const [dismissRecommendation, setDismissRecommendation] = useState(false);
 
   useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setShowEffects(true));
-    setShowCursor(
-      window.matchMedia("(pointer: fine)").matches &&
-        !window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    );
+    const frame = window.requestAnimationFrame(() => {
+      setShowEffects(true);
+      setShowCursor(
+        window.matchMedia("(pointer: fine)").matches &&
+          !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      );
+    });
     return () => window.cancelAnimationFrame(frame);
   }, []);
 
@@ -811,7 +820,9 @@ export default function ProjectDetails() {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.25 }}
-      className="relative min-h-screen bg-[#000000] text-ivory overflow-x-hidden custom-cursor-wrapper"
+      className={`relative min-h-screen bg-[#000000] text-ivory overflow-x-hidden ${
+        showCursor ? "custom-cursor-wrapper" : ""
+      }`}
     >
       {/* ── Shared SVG Optical Refraction Filter ── */}
       <LiquidLensFilter id="project-liquid-glass" mapUrl={lensMapUrl} />
@@ -831,7 +842,7 @@ export default function ProjectDetails() {
       <Grain />
 
       {/* ── Main Content (Hero + Architecture + Related) ──────────── */}
-      <main className="relative z-10">
+      <main id="main-content" className="relative z-10">
         {/* ── Parallax hero ──────────────────────────────────────────── */}
         <ProjectHero project={project} techCount={techLines.length} />
 
@@ -850,8 +861,8 @@ export default function ProjectDetails() {
               >
               <LiquidGlassCard borderRadius={28} className="p-7 sm:p-10 md:p-12">
                 <div className="flex items-center gap-4 mb-6 pb-4 border-b border-white/[0.08]">
-                  <span className="w-2 h-2 rounded-full bg-vermilion shadow-[0_0_8px_#E98259]" />
-                  <h2 className="font-mono text-[10px] md:text-[11px] tracking-[0.35em] uppercase text-vermilion">
+                  <span className="w-2 h-2 rounded-full bg-vermilion shadow-[0_0_8px_#E98259]" aria-hidden="true" />
+                  <h2 className="font-mono text-[11px] tracking-[0.35em] uppercase text-vermilion">
                     Project Overview
                   </h2>
                 </div>
@@ -872,10 +883,10 @@ export default function ProjectDetails() {
             >
               <LiquidGlassCard borderRadius={26} zoom={0.86} className="p-7 sm:p-8">
                 <div className="flex items-center justify-between mb-6 pb-4 border-b border-white/[0.08]">
-                  <h2 className="font-mono text-[10px] md:text-[11px] tracking-[0.35em] uppercase text-vermilion">
+                  <h2 className="font-mono text-[11px] tracking-[0.35em] uppercase text-vermilion">
                     Tech Stack
                   </h2>
-                  <span className="font-mono text-[10px] text-ivory-faint">
+                  <span className="font-mono text-[11px] text-ivory-dim tabular-nums">
                     [{techLines.length}]
                   </span>
                 </div>
@@ -899,14 +910,14 @@ export default function ProjectDetails() {
             <LiquidGlassCard borderRadius={28} zoom={0.9} className="p-7 md:p-10">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-7 pb-4 border-b border-white/[0.08]">
                 <div className="flex items-center gap-3">
-                  <div className="liquid-icon-box w-9 h-9 rounded-xl flex items-center justify-center">
+                  <div className="liquid-icon-box w-9 h-9 rounded-xl flex items-center justify-center" aria-hidden="true">
                     <FaBrain className="text-vermilion text-sm animate-pulse" />
                   </div>
                   <div>
-                    <h2 className="font-mono text-[10px] tracking-[0.3em] uppercase text-vermilion block">
+                    <h2 className="font-mono text-[11px] tracking-[0.3em] uppercase text-vermilion block">
                       AI Architecture Explainer
                     </h2>
-                    <span className="text-xs text-ivory-muted font-light">
+                    <span className="text-sm text-ivory-soft font-normal">
                       Generate a tailored architectural breakdown of this project in real time.
                     </span>
                   </div>
@@ -936,11 +947,12 @@ export default function ProjectDetails() {
                 </div>
 
                 <motion.button
+                  type="button"
                   onClick={handleExplain}
                   disabled={loading}
                   whileHover={{ scale: loading ? 1 : 1.02, y: loading ? 0 : -2 }}
                   whileTap={{ scale: 0.98 }}
-                  className="liquid-pill-primary disabled:opacity-50 w-full sm:w-auto px-6 py-3 rounded-full cursor-pointer"
+                  className="liquid-pill-primary disabled:opacity-50 w-full sm:w-auto min-h-[44px] px-6 py-3 rounded-full cursor-pointer"
                 >
                   <AnimatePresence mode="wait">
                     <motion.span
@@ -949,12 +961,12 @@ export default function ProjectDetails() {
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -4 }}
                       transition={{ duration: 0.15 }}
-                      className="flex items-center gap-2.5 justify-center font-mono text-xs uppercase tracking-wider text-ivory"
+                      className="flex items-center gap-2.5 justify-center text-sm font-medium text-ivory"
                     >
                       {loading ? (
-                        <FiRefreshCw className="animate-spin text-sm text-vermilion" />
+                        <FiRefreshCw className="animate-spin text-sm text-vermilion" aria-hidden="true" />
                       ) : (
-                        <FiZap className="text-sm text-vermilion" />
+                        <FiZap className="text-sm text-vermilion" aria-hidden="true" />
                       )}
                       {loading ? "Initializing..." : "Explain with AI"}
                     </motion.span>
@@ -990,15 +1002,15 @@ export default function ProjectDetails() {
                 type="button"
                 onClick={() => setDismissRecommendation(true)}
                 aria-label="Dismiss recommendation"
-                className="absolute top-3 right-3 text-ivory-faint hover:text-ivory transition p-1 z-20 cursor-pointer"
+                className="absolute top-2 right-2 text-ivory-faint hover:text-ivory transition min-w-[36px] min-h-[36px] flex items-center justify-center z-20 cursor-pointer"
               >
-                <FaTimes size={10} />
+                <FaTimes size={12} aria-hidden="true" />
               </button>
               <div className="flex items-center gap-2 mb-3">
-                <div className="liquid-icon-box w-6 h-6 rounded-lg flex items-center justify-center">
+                <div className="liquid-icon-box w-6 h-6 rounded-lg flex items-center justify-center" aria-hidden="true">
                   <FaBrain className="text-vermilion text-[10px] animate-pulse" />
                 </div>
-                <span className="font-mono text-[9px] text-vermilion tracking-[0.2em] uppercase">
+                <span className="font-mono text-[11px] text-vermilion tracking-[0.2em] uppercase">
                   up_next
                 </span>
               </div>
@@ -1024,7 +1036,16 @@ export default function ProjectDetails() {
 
       {/* ── AI Explanation Modal (Lazy-loaded on open) ─────────────────── */}
       {showExplanation && (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-full bg-black/80 border border-white/15 font-mono text-xs text-ivory-soft backdrop-blur-md"
+            >
+              Loading breakdown...
+            </div>
+          }
+        >
           <ProjectExplainModal
             isOpen={showExplanation}
             projectTitle={project.title}
@@ -1039,28 +1060,38 @@ export default function ProjectDetails() {
 
       {/* ── Footer ─────────────────────────────────────────────────────── */}
       <footer className="relative z-10 py-8 text-center bg-[#000000]/60 backdrop-blur-md border-t border-white/[0.06]">
-        <p className="font-mono text-ivory-faint text-xs tracking-[0.2em] flex items-center justify-center gap-3">
+        <p className="font-mono text-ivory-faint text-xs tracking-[0.2em] tabular-nums flex items-center justify-center gap-3">
           <span>© 2026 KEVAL_PARMAR</span>
-          <span className="w-1 h-1 rounded-full bg-white/10" />
+          <span className="w-1 h-1 rounded-full bg-white/10" aria-hidden="true" />
           <span>POWERED_BY_AI</span>
         </p>
 
-        <span className="decal-easter-egg text-[10px] sm:text-xs">
+        <span className="decal-easter-egg">
           "to automate and overwrite..."
         </span>
       </footer>
 
       <style>{`
         * { box-sizing: border-box; }
-        body { font-family: var(--font-sans); }
-        .font-mono { font-family: var(--font-mono); }
-        .font-serif { font-family: var(--font-serif); }
-        .custom-cursor-wrapper * { cursor: none !important; }
+        @media (pointer: fine) {
+          .custom-cursor-wrapper * { cursor: none !important; }
+        }
 
-        /* ── Display titles ────────────────────────────────────────── */
+        /* ── Hero Display & Section Titles (Matches Home / Freelance) ─ */
+        .hero-display {
+          font-family: var(--font-display);
+          font-weight: 600;
+          font-size: clamp(2.45rem, 5.8vw, 4.75rem);
+          line-height: 1.06;
+          letter-spacing: -0.035em;
+          color: var(--color-text-primary);
+        }
+        .hero-display .font-serif {
+          letter-spacing: -0.02em;
+        }
         .display-title {
           font-family: var(--font-serif);
-          font-weight: 500;
+          font-weight: 400;
           font-style: italic;
           font-size: clamp(2.2rem, 6vw, 4.2rem);
           letter-spacing: -0.02em;
@@ -1233,12 +1264,13 @@ export default function ProjectDetails() {
         }
         .selector-tab {
           padding: 0.5rem 1.05rem;
+          min-height: 40px;
           border-radius: 9999px;
           font-family: var(--font-mono);
-          font-size: 0.68rem;
+          font-size: 0.72rem;
           text-transform: uppercase;
           white-space: nowrap;
-          color: rgba(242, 239, 230, 0.72);
+          color: rgba(242, 239, 230, 0.78);
           transition: all 0.2s ease;
           letter-spacing: 0.1em;
           cursor: pointer;
@@ -1278,6 +1310,7 @@ export default function ProjectDetails() {
 
         .decal-easter-egg {
           font-family: 'Dancing Script', cursive;
+          font-weight: 600;
           letter-spacing: 0.08em;
           font-size: 1.1rem;
           color: rgba(242, 239, 230, 0.56);

@@ -23,6 +23,7 @@ export default function Navbar() {
 
   const pillRef = useRef<HTMLDivElement>(null);
   const refractCanvasRef = useRef<HTMLCanvasElement>(null);
+  const mobileToggleRef = useRef<HTMLButtonElement>(null);
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isNameExpanded, setIsNameExpanded] = useState(false);
@@ -192,8 +193,27 @@ export default function Navbar() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsMobileMenuOpen(false);
+        mobileToggleRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isMobileMenuOpen]);
+
   return (
-    <div className="fixed top-4 md:top-5 left-1/2 -translate-x-1/2 z-50 w-[92%] sm:w-max">
+    <header className="fixed top-4 md:top-5 left-1/2 -translate-x-1/2 z-50 w-[92%] sm:w-max">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[120] focus:px-4 focus:py-2 focus:rounded-full focus:bg-[#000000] focus:text-ivory focus:border focus:border-vermilion font-mono text-xs uppercase tracking-wider"
+      >
+        Skip to main content
+      </a>
+
       {/* ── Hidden SVG Optical Refraction Filter ── */}
       <LiquidLensFilter id="apple-liquid-glass" mapUrl={lensMapUrl} preset="nav" />
 
@@ -219,7 +239,10 @@ export default function Navbar() {
 
         {/* ── Brand (custom signature mark: interlocked KP + koi-tail swash) ── */}
         <button
+          type="button"
           onClick={handleBrandClick}
+          aria-label="Keval Parmar — toggle full name and scroll to top"
+          aria-expanded={isNameExpanded}
           className="relative z-10 flex items-center group flex-shrink-0 cursor-pointer"
         >
           <div
@@ -248,7 +271,7 @@ export default function Navbar() {
         <div className="relative z-10 hidden sm:block w-px h-4 bg-white/12 flex-shrink-0" />
 
         {/* ── Desktop Nav ─────────────────────────────────────────────── */}
-        <nav className="relative z-10 hidden sm:flex items-center gap-1">
+        <nav aria-label="Primary navigation" className="relative z-10 hidden sm:flex items-center gap-1">
           {NAV_ITEMS.map((item) => {
             const isActive = activeSection === item.id;
             return (
@@ -292,9 +315,13 @@ export default function Navbar() {
 
         {/* ── Mobile Toggle ───────────────────────────────────────────── */}
         <button
-          className="relative z-10 sm:hidden text-ivory-soft hover:text-ivory transition-colors duration-200 ml-2"
+          ref={mobileToggleRef}
+          type="button"
+          className="relative z-10 sm:hidden text-ivory-soft hover:text-ivory transition-colors duration-200 min-w-[44px] min-h-[44px] flex items-center justify-center -mr-2 cursor-pointer"
           onClick={() => setIsMobileMenuOpen((v) => !v)}
-          aria-label="Toggle menu"
+          aria-label={isMobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+          aria-expanded={isMobileMenuOpen}
+          aria-controls="mobile-nav-menu"
         >
           <AnimatePresence mode="wait">
             <motion.span
@@ -303,6 +330,7 @@ export default function Navbar() {
               animate={{ opacity: 1, rotate: 0 }}
               exit={{ opacity: 0, rotate: 90 }}
               transition={{ duration: 0.15 }}
+              aria-hidden="true"
             >
               {isMobileMenuOpen ? <FiX size={20} /> : <FiMenu size={20} />}
             </motion.span>
@@ -313,7 +341,9 @@ export default function Navbar() {
       {/* ── Mobile Dropdown ─────────────────────────────────────────────── */}
       <AnimatePresence>
         {isMobileMenuOpen && (
-          <motion.div
+          <motion.nav
+            id="mobile-nav-menu"
+            aria-label="Mobile navigation"
             initial={{ opacity: 0, y: -8, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.97 }}
@@ -363,7 +393,7 @@ export default function Navbar() {
                 Collaborate
               </a>
             </motion.div>
-          </motion.div>
+          </motion.nav>
         )}
       </AnimatePresence>
 
@@ -428,7 +458,7 @@ export default function Navbar() {
         .brand-font {
           font-family: var(--font-serif);
           font-style: italic;
-          font-weight: 700;
+          font-weight: 400;
           line-height: 1.2;
           padding-bottom: 2px;
           text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
@@ -466,9 +496,9 @@ export default function Navbar() {
           position: relative;
           padding: 0.375rem 0.8rem;
           border-radius: 9999px;
-          font-family: var(--font-sans);
+          font-family: var(--font-mono);
           font-size: 0.72rem;
-          font-weight: 500;
+          font-weight: 400;
           letter-spacing: 0.09em;
           text-transform: uppercase;
           color: rgba(242, 239, 230, 0.88);
@@ -482,7 +512,7 @@ export default function Navbar() {
         }
         .nav-item-active {
           color: var(--color-text-primary);
-          font-weight: 600;
+          font-weight: 500;
         }
 
         /* ── Inner Active Droplet Pill ────────────────────────────── */
@@ -514,9 +544,9 @@ export default function Navbar() {
         /* ── Mobile Dropdown Menu ─────────────────────────────────── */
         .mobile-menu {
           border-radius: 1.35rem;
-          /* No base background: pure glass over whatever is behind it */
-          backdrop-filter: url(#apple-liquid-glass) blur(4px) saturate(140%) brightness(0.7);
-          -webkit-backdrop-filter: blur(4px) saturate(140%) brightness(0.7);
+          background: rgba(4, 8, 6, 0.78);
+          backdrop-filter: url(#apple-liquid-glass) blur(6px) saturate(140%) brightness(0.75);
+          -webkit-backdrop-filter: blur(6px) saturate(140%) brightness(0.75);
           border: 1px solid rgba(255, 255, 255, 0.1);
           box-shadow:
             inset 0 1px 0.5px rgba(255, 255, 255, 0.2),
@@ -545,6 +575,6 @@ export default function Navbar() {
           border: 1px solid rgba(255, 255, 255, 0.14);
         }
       `}</style>
-    </div>
+    </header>
   );
 }

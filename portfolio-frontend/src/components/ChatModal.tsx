@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, type MouseEvent } from "react";
+import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import api from "../api/axios";
 import ReactMarkdown from "react-markdown";
@@ -83,11 +84,13 @@ export default function ChatModal({
   ]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
 
   const modalRef = useRef<HTMLDivElement>(null);
   const refractCanvasRef = useRef<HTMLCanvasElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setMessages([{ role: "ai", content: config.greeting }]);
@@ -101,8 +104,42 @@ export default function ChatModal({
   }, [messages, loading]);
 
   useEffect(() => {
-    if (isOpen) setTimeout(() => inputRef.current?.focus(), 300);
+    if (isOpen) {
+      previousFocusRef.current = document.activeElement as HTMLElement | null;
+      const timer = setTimeout(() => inputRef.current?.focus(), 200);
+      return () => clearTimeout(timer);
+    }
+    previousFocusRef.current?.focus();
+    previousFocusRef.current = null;
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key === "Tab" && modalRef.current) {
+        const focusables = modalRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
 
   useEffect(() => {
     document.body.style.overflow = isOpen ? "hidden" : "";
@@ -203,6 +240,7 @@ export default function ChatModal({
       .slice(-4)
       .map((m) => ({ role: m.role, content: m.content }));
 
+    setLastFailedPrompt(null);
     setMessages((prev) => [...prev, { role: "user", content: userMsg }]);
     setInput("");
     setLoading(true);
@@ -217,12 +255,13 @@ export default function ChatModal({
       });
       setMessages((prev) => [...prev, { role: "ai", content: res.data.content }]);
     } catch {
+      setLastFailedPrompt(userMsg);
       setMessages((prev) => [
         ...prev,
         {
           role: "ai",
           content:
-            "Sorry, I'm having trouble connecting to the neural stack right now. Try again later!",
+            "Sorry, I couldn't reach the assistant right now. You can retry below or send your project details directly via the inquiry form.",
         },
       ]);
     } finally {
@@ -247,6 +286,10 @@ export default function ChatModal({
 
             <motion.div
               ref={modalRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="chat-modal-title"
+              tabIndex={-1}
               onMouseMove={handlePointerMove}
               initial={{ opacity: 0, y: "100%", scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -267,33 +310,37 @@ export default function ChatModal({
               {/* ── Header ── */}
               <div className="chat-header relative z-10 flex items-center justify-between px-5 py-4 shrink-0">
                 <div className="flex items-center gap-3">
-                  <div className="chat-icon-wrap">
+                  <div className="chat-icon-wrap" aria-hidden="true">
                     <FaBrain className="text-sm text-vermilion" />
                     <span className="chat-icon-ping" />
                   </div>
                   <div>
-                    <p className="font-mono text-[9px] tracking-[0.22em] uppercase text-ivory-faint">
+                    <p className="font-mono text-[11px] tracking-[0.18em] uppercase text-ivory-dim">
                       {config.tag}
                     </p>
-                    <p className="text-sm font-serif italic font-medium text-ivory leading-tight drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                    <h2
+                      id="chat-modal-title"
+                      className="text-base font-serif italic font-normal text-ivory leading-tight drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]"
+                    >
                       {config.title}
-                    </p>
+                    </h2>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2">
                   <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.1] shadow-[inset_0_1px_0.5px_rgba(255,255,255,0.2)]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-vermilion shadow-[0_0_6px_#E98259] animate-pulse" />
-                    <span className="font-mono text-[9px] text-[#e9efe9] tracking-widest">
+                    <span className="w-1.5 h-1.5 rounded-full bg-vermilion shadow-[0_0_6px_#E98259] animate-pulse" aria-hidden="true" />
+                    <span className="font-mono text-[11px] text-[#e9efe9] tracking-widest">
                       ONLINE
                     </span>
                   </div>
                   <button
+                    type="button"
                     onClick={onClose}
-                    className="text-ivory-faint hover:text-ivory transition-colors p-1.5 rounded-lg hover:bg-white/[0.06] cursor-pointer"
+                    className="text-ivory-muted hover:text-ivory transition-colors w-11 h-11 -mr-2 flex items-center justify-center rounded-lg hover:bg-white/[0.06] cursor-pointer"
                     aria-label="Close chat"
                   >
-                    <FiX size={16} />
+                    <FiX size={18} aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -301,6 +348,8 @@ export default function ChatModal({
               {/* ── Messages Scroll Area ── */}
               <div
                 ref={scrollRef}
+                aria-live="polite"
+                aria-relevant="additions"
                 className="relative z-10 flex-1 overflow-y-auto px-4 py-3.5 space-y-3.5 chat-scroll min-h-0"
               >
                 {messages.map((msg, idx) => (
@@ -339,13 +388,31 @@ export default function ChatModal({
                   </motion.div>
                 ))}
                 {loading && (
-                  <div className="flex justify-start">
-                    <div className="chat-ai-avatar w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mr-2 mt-1">
+                  <div className="flex justify-start" aria-label="Assistant is typing">
+                    <div className="chat-ai-avatar w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mr-2 mt-1" aria-hidden="true">
                       <FaBrain className="text-[10px] text-vermilion" />
                     </div>
                     <div className="ai-bubble rounded-2xl">
                       <TypingDots />
                     </div>
+                  </div>
+                )}
+                {lastFailedPrompt && !loading && (
+                  <div className="flex flex-wrap items-center gap-2 pl-8">
+                    <button
+                      type="button"
+                      onClick={() => handleSend(lastFailedPrompt)}
+                      className="chip text-vermilion"
+                    >
+                      Retry last message
+                    </button>
+                    <Link
+                      to="/collaborate"
+                      onClick={onClose}
+                      className="chip"
+                    >
+                      Open inquiry form
+                    </Link>
                   </div>
                 )}
               </div>
@@ -362,10 +429,11 @@ export default function ChatModal({
                     {config.chips.map((chip, i) => (
                       <button
                         key={i}
+                        type="button"
                         onClick={() => handleSend(chip, true)}
                         className="chip"
                       >
-                        <FiZap className="text-[10px] text-vermilion" />
+                        <FiZap className="text-[10px] text-vermilion" aria-hidden="true" />
                         <span>{chip}</span>
                       </button>
                     ))}
@@ -380,6 +448,7 @@ export default function ChatModal({
                     <input
                       ref={inputRef}
                       type="text"
+                      aria-label={config.placeholder}
                       value={input}
                       onFocus={handleInputFocus}
                       onChange={(e) => setInput(e.target.value)}
@@ -390,6 +459,7 @@ export default function ChatModal({
                     />
                   </div>
                   <motion.button
+                    type="button"
                     whileHover={{ scale: 1.04 }}
                     whileTap={{ scale: 0.94 }}
                     onClick={() => handleSend(input)}
@@ -397,10 +467,10 @@ export default function ChatModal({
                     className="send-btn shrink-0 disabled:opacity-40"
                     aria-label="Send message"
                   >
-                    <FiSend size={15} />
+                    <FiSend size={15} aria-hidden="true" />
                   </motion.button>
                 </div>
-                <p className="font-mono text-[8px] text-[#7d9284] tracking-[0.22em] text-center mt-2 uppercase">
+                <p className="font-mono text-[11px] text-ivory-dim tracking-[0.18em] text-center mt-2 uppercase">
                   POWERED BY KEVAL'S AI
                 </p>
               </div>
@@ -542,9 +612,10 @@ export default function ChatModal({
           display: inline-flex;
           align-items: center;
           gap: 0.4rem;
+          min-height: 38px;
           font-family: var(--font-sans);
-          font-size: 0.68rem;
-          padding: 0.4rem 0.8rem;
+          font-size: 0.72rem;
+          padding: 0.5rem 0.9rem;
           border-radius: 9999px;
           background: rgba(255, 255, 255, 0.04);
           border: 1px solid rgba(255, 255, 255, 0.1);
@@ -575,26 +646,26 @@ export default function ChatModal({
           padding: 0.72rem 1rem;
           font-size: 0.85rem;
           color: var(--color-text-primary);
-          outline: none;
           box-shadow:
             inset 0 1px 2px rgba(0, 0, 0, 0.45),
             inset 0 1px 0.5px rgba(255, 255, 255, 0.12);
           transition: all 0.2s ease;
         }
         .chat-input::placeholder {
-          color: rgba(180, 198, 186, 0.45);
+          color: rgba(229, 225, 211, 0.68);
         }
         .chat-input:focus {
+          outline: none;
           background: rgba(255, 255, 255, 0.055);
-          border-color: rgba(242, 239, 230, 0.35);
+          border-color: rgba(242, 239, 230, 0.45);
           box-shadow:
             inset 0 1px 1px rgba(255, 255, 255, 0.2),
-            0 0 14px rgba(233, 130, 89, 0.08);
+            0 0 0 2px rgba(233, 130, 89, 0.35);
         }
 
         .send-btn {
-          width: 42px;
-          height: 42px;
+          width: 44px;
+          height: 44px;
           border-radius: 0.85rem;
           background: rgba(255, 255, 255, 0.06);
           color: var(--color-text-accent);

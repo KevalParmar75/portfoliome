@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { FiMessageSquare } from "react-icons/fi";
 import { koiManager } from "./KoiCanvasContext";
 import { TINT_ACCENTS, type GlassTint } from "./LiquidGlass.shared";
+import sphereLensUrl from "../assets/lens-sphere.png";
 
 /* ─────────────────────────────────────────────────────────────────
  * The liquid-glass primitives shared by every page:
@@ -448,21 +449,28 @@ export const LiquidChatOrb = ({ onClick }: { onClick: () => void }) => {
   }, []);
 
   return (
-    <motion.button
-      ref={btnRef}
-      onClick={onClick}
-      whileHover={{ scale: 1.08, y: -2 }}
-      whileTap={{ scale: 0.92 }}
-      transition={{ type: "spring", stiffness: 380, damping: 24 }}
-      aria-label="Open AI Chat"
-      className="liquid-chat-orb group relative w-14 h-14 md:w-16 md:h-16 rounded-full flex items-center justify-center overflow-hidden cursor-pointer"
-    >
-      <canvas
-        ref={canvasRef}
-        className="absolute inset-0 w-full h-full pointer-events-none opacity-50 mix-blend-screen z-0"
-      />
-      <span className="liquid-chat-rim pointer-events-none" />
-      <FiMessageSquare className="relative z-10 text-ivory-soft group-hover:text-vermilion text-xl md:text-[22px] transition-colors duration-300 drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]" />
-    </motion.button>
+    <>
+      <LiquidLensFilter id="orb-liquid-lens" mapUrl={sphereLensUrl} preset="cursor" />
+      <motion.button
+        ref={btnRef}
+        type="button"
+        onClick={onClick}
+        whileHover={{ scale: 1.08, y: -2 }}
+        whileTap={{ scale: 0.92 }}
+        transition={{ type: "spring", stiffness: 380, damping: 24 }}
+        aria-label="Open AI scoping assistant"
+        className="liquid-chat-orb group relative w-14 h-14 md:w-16 md:h-16 rounded-full flex items-center justify-center overflow-hidden cursor-pointer"
+      >
+        <canvas
+          ref={canvasRef}
+          className="absolute inset-0 w-full h-full pointer-events-none opacity-50 mix-blend-screen z-0"
+        />
+        <span className="liquid-chat-rim pointer-events-none" />
+        <FiMessageSquare
+          aria-hidden="true"
+          className="relative z-10 text-ivory-soft group-hover:text-vermilion text-xl md:text-[22px] transition-colors duration-300 drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]"
+        />
+      </motion.button>
+    </>
   );
 };

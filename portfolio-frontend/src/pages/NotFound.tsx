@@ -41,7 +41,7 @@ export default function NotFound() {
       <div className="fixed inset-0 pointer-events-none z-0 bg-[radial-gradient(circle_at_50%_30%,rgba(233,130,89,0.05)_0%,transparent_70%)]" />
       <Navbar />
 
-      <main className="relative z-10 flex flex-1 items-center justify-center px-5 pb-12 pt-32 sm:px-8">
+      <main id="main-content" className="relative z-10 flex flex-1 items-center justify-center px-5 pb-12 pt-32 sm:px-8">
         <motion.div
           initial={{ opacity: 1, y: 10 }}
           animate={{ opacity: 1, y: 0 }}

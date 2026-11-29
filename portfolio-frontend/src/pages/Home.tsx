@@ -917,7 +917,7 @@ export default function Home() {
       </AnimatePresence>
 
       {/* ── MAIN CONTENT: Hero + Sections (Footer stays outside <main>) ── */}
-      <main className="relative z-10">
+      <main id="main-content" className="relative z-10">
         {/* ── HERO ──────────────────────────────────────────────────────── */}
         <Hero onChat={() => setIsChatOpen(true)} projectCount={projects.length} />
 
@@ -1334,7 +1334,7 @@ export default function Home() {
         /* ── Spherical Liquid Glass Chat Orb ───────────────────────── */
         .liquid-chat-orb {
           /* No base background: pure glass */
-          backdrop-filter: url(#cursor-liquid-lens) blur(2px) saturate(145%) brightness(0.78);
+          backdrop-filter: url(#orb-liquid-lens) blur(2px) saturate(145%) brightness(0.78);
           -webkit-backdrop-filter: blur(2.5px) saturate(145%) brightness(0.78);
           border: 1px solid rgba(255, 255, 255, 0.1);
           box-shadow:
