@@ -737,11 +737,16 @@ export default function ProjectDetails() {
       .get("projects/")
       .then((res) => {
         if (cancelled) return;
-        const all: Project[] = res.data;
+        const all: Project[] = Array.isArray(res.data) ? res.data : [];
         const found = all.find((p) => p.slug === slug) ?? null;
-        setAllProjects(all);
-        setProject(found);
-        setNotFound(!found);
+        if (all.length > 0) setAllProjects(all);
+        if (found) {
+          setProject(found);
+          setNotFound(false);
+        } else if (!snapshotMatch) {
+          setProject(null);
+          setNotFound(true);
+        }
       })
       .catch(() => {
         if (!cancelled && !snapshotMatch) setNotFound(true);
