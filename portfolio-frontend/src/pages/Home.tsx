@@ -55,6 +55,8 @@ import {
   FaBrain,
   FaTimes,
   FaHandshake,
+  FaRobot,
+  FaCogs,
 } from "react-icons/fa";
 import { FiArrowUpRight, FiArrowRight } from "react-icons/fi";
 
@@ -85,6 +87,9 @@ const skillIconMap: Record<string, IconType> = {
   langgraph: FaProjectDiagram,
   collaborate: FaHandshake,
   "rag (retrieval-augmented generation)": FaBrain,
+  "agentic-ai": FaRobot,
+  "agentic ai": FaRobot,
+  harness: FaCogs,
 };
 
 const socialIconMap: Record<string, IconType> = {
@@ -650,8 +655,8 @@ const Hero = ({ onChat, projectCount }: { onChat: () => void; projectCount: numb
         <p
           className="mt-7 md:mt-9 max-w-xl text-sm md:text-lg leading-relaxed text-ivory-soft font-light drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]"
         >
-          AI application engineer building full-stack software with Python, LangGraph, Django,
-          and React.
+          AI application engineer building RAG pipelines, LangGraph agents, and full-stack AI web
+          apps.
         </p>
       </motion.div>
 
