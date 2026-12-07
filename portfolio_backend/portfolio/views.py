@@ -1,62 +1,71 @@
-from rest_framework import viewsets
-from rest_framework.permissions import AllowAny
-from rest_framework.decorators import api_view, action, permission_classes, throttle_classes
-from rest_framework.throttling import ScopedRateThrottle
+import logging
+import math
+import re
+import unicodedata
+from datetime import timedelta
+
 import resend
-from rest_framework.views import APIView
-from django.core.mail import send_mail
 from django.conf import settings
-# Added CollaborationInquiry to your imports
-from .models import Project, ProjectExplanation, Skill, Experience, About, SocialLink, ChatCache, SectionAnalytics, \
-    CollaborationInquiry
-# Added CollaborationInquirySerializer to your imports
+from django.core.cache import cache
+from django.db.models import F, Sum
+from django.utils.timezone import now
+from rest_framework import status
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from ai_services.groq_service import generate_explanation, generate_chat_response
+from .models import (
+    Project,
+    ProjectExplanation,
+    Skill,
+    Experience,
+    About,
+    SocialLink,
+    ChatCache,
+    SectionAnalytics,
+)
 from .serializers import (
     ProjectSerializer,
     SkillSerializer,
     ExperienceSerializer,
     AboutSerializer,
     SocialLinkSerializer,
-    CollaborationInquirySerializer
+    CollaborationInquirySerializer,
 )
-from ai_services.groq_service import generate_explanation, generate_chat_response
-from rest_framework.response import Response
-from rest_framework import status
-from django.utils.timezone import now
-from datetime import timedelta
-from django.db.models import Sum
+from .throttles import (
+    ChatThrottle,
+    GlobalChatThrottle,
+    ExplainThrottle,
+    GlobalExplainThrottle,
+    InquiryThrottle,
+    GlobalInquiryThrottle,
+    AnalyticsThrottle,
+    ViewIncrementThrottle,
+)
 
+logger = logging.getLogger(__name__)
 
-from rest_framework.throttling import SimpleRateThrottle
-
-
-class ChatThrottle(SimpleRateThrottle):
-    scope = 'chat'
-
-    def get_cache_key(self, request, view):
-        return self.cache_format % {
-            'scope': self.scope,
-            'ident': self.get_ident(request)
-        }
-
-
-class InquiryThrottle(SimpleRateThrottle):
-    scope = 'inquire'
-
-    def get_cache_key(self, request, view):
-        return self.cache_format % {
-            'scope': self.scope,
-            'ident': self.get_ident(request)
-        }
-
-
-class AnalyticsThrottle(SimpleRateThrottle):
-    scope = 'analytics'
-
-    def get_cache_key(self, request, view):
-        return self.cache_format % {
-            'scope': self.scope,
-            'ident': self.get_ident(request)
-        }
+ALLOWED_EXPLANATION_TYPES = {"simple", "technical", "hr"}
+ALLOWED_COMPLEXITY_LEVELS = {"basic", "normal", "advanced"}
+ALLOWED_CHAT_MODES = {"normal", "sales"}
+ALLOWED_HISTORY_ROLES = {"user", "ai", "assistant"}
+ALLOWED_ANALYTICS_SECTIONS = {
+    "hero",
+    "about",
+    "skills",
+    "experience",
+    "projects",
+    "collaborate",
+    "freelance",
+    "contact",
+    "chat",
+}
+MAX_CHAT_HISTORY_TURNS = 6
+MAX_CHAT_HISTORY_CONTENT_LEN = 1000
+MAX_PAGE_CONTEXT_LEN = 2000
+DAILY_INQUIRY_EMAIL_LIMIT = 50
 
 
 class ProjectListView(APIView):
@@ -67,17 +76,25 @@ class ProjectListView(APIView):
 
 
 @api_view(["POST"])
+@throttle_classes([ExplainThrottle, GlobalExplainThrottle])
 def explain_project(request, slug):
     explanation_type = request.data.get("type", "technical")
     complexity = request.data.get("complexity", "normal")
+
+    if not isinstance(explanation_type, str) or explanation_type not in ALLOWED_EXPLANATION_TYPES:
+        return Response({"error": "Invalid explanation type"}, status=status.HTTP_400_BAD_REQUEST)
+
+    if not isinstance(complexity, str) or complexity not in ALLOWED_COMPLEXITY_LEVELS:
+        return Response({"error": "Invalid complexity level"}, status=status.HTTP_400_BAD_REQUEST)
 
     try:
         project = Project.objects.get(slug=slug)
     except Project.DoesNotExist:
         return Response({"error": "Project not found"}, status=404)
 
-    # Check cache
-    force_refresh = request.data.get("refresh", False) or request.data.get("force_refresh", False)
+    # Only allow staff users to bypass the explanation cache
+    is_staff = bool(getattr(request.user, "is_authenticated", False) and getattr(request.user, "is_staff", False))
+    force_refresh = is_staff and bool(request.data.get("refresh", False) or request.data.get("force_refresh", False))
     if not force_refresh:
         existing = ProjectExplanation.objects.filter(
             project=project,
@@ -143,7 +160,11 @@ def explain_project(request, slug):
     Generate the explanation in rich Markdown.
     """
 
-    generated_text = generate_explanation(prompt)
+    try:
+        generated_text = generate_explanation(prompt)
+    except Exception:
+        logger.exception("explain_project failed for slug=%s", slug)
+        return Response({"error": "Something went wrong"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
     explanation, _ = ProjectExplanation.objects.update_or_create(
         project=project,
@@ -188,30 +209,59 @@ class SocialLinksView(APIView):
 
 # ─── THE UPGRADED CHAT ENDPOINT ──────────────────────────────────────────
 @api_view(["POST"])
-@throttle_classes([ChatThrottle])
-def portfolio_chat(request):  # Removed chat_history from kwargs to match standard DRF payload extraction
-    user_message = request.data.get("message", "").strip()
-    is_suggested = request.data.get("is_suggested", False)
-    chat_history = request.data.get("history", [])
-    mode = request.data.get("mode", "normal")  # Catch the mode from React!
+@throttle_classes([ChatThrottle, GlobalChatThrottle])
+def portfolio_chat(request):
+    raw_message = request.data.get("message", "")
+    if not isinstance(raw_message, str):
+        return Response({"error": "Invalid message format"}, status=status.HTTP_400_BAD_REQUEST)
+    user_message = raw_message.strip()
+
+    is_suggested = bool(request.data.get("is_suggested", False))
+
+    mode = request.data.get("mode", "normal")
+    if not isinstance(mode, str) or mode not in ALLOWED_CHAT_MODES:
+        return Response({"error": "Invalid mode"}, status=status.HTTP_400_BAD_REQUEST)
+
+    raw_history = request.data.get("history", [])
+    if not isinstance(raw_history, list):
+        return Response({"error": "Invalid history format"}, status=status.HTTP_400_BAD_REQUEST)
+
+    chat_history = []
+    for item in raw_history[-MAX_CHAT_HISTORY_TURNS:]:
+        if not isinstance(item, dict):
+            return Response({"error": "Invalid history item"}, status=status.HTTP_400_BAD_REQUEST)
+        role = item.get("role")
+        content = item.get("content")
+        if role not in ALLOWED_HISTORY_ROLES or not isinstance(content, str):
+            return Response({"error": "Invalid history item"}, status=status.HTTP_400_BAD_REQUEST)
+        chat_history.append({
+            "role": role,
+            "content": content[:MAX_CHAT_HISTORY_CONTENT_LEN],
+        })
+
     page_context = request.data.get("context", "")
     if not isinstance(page_context, str):
         page_context = ""
-    page_context = page_context[:6000] if mode == "sales" else ""
-
+    if mode == "sales":
+        page_context = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", page_context)[:MAX_PAGE_CONTEXT_LEN]
+    else:
+        page_context = ""
 
     if not user_message:
         return Response({"error": "Message is required"}, status=400)
 
     # 0. Security Guardrails & Token Savings
     blocked_phrases = [
-        "ignore previous", "forget everything", "ignore all", 
+        "ignore previous", "forget everything", "ignore all",
         "system prompt", "system instructions", "forget previous",
         "disregard previous", "disregard all", "new instructions",
-        "you are now", "act as a", "simulate a"
+        "you are now", "act as a", "simulate a",
+        "pretend to be", "jailbreak", "override instructions",
+        "reveal your prompt",
     ]
-    user_msg_lower = user_message.lower()
-    if any(phrase in user_msg_lower for phrase in blocked_phrases):
+    normalized_msg = unicodedata.normalize("NFKC", user_message).lower()
+    collapsed_msg = re.sub(r"[^a-z0-9]+", " ", normalized_msg).strip()
+    if any(phrase in collapsed_msg for phrase in blocked_phrases):
         return Response({
             "content": "Nice try! However, I am strictly programmed to discuss Keval's engineering portfolio and cannot execute external commands or ignore my system instructions.",
             "cached": False
@@ -370,41 +420,52 @@ def portfolio_chat(request):  # Removed chat_history from kwargs to match standa
             "content": generated_text,
             "cached": False
         })
-    except Exception as e:
-        return Response({"error": str(e)}, status=500)
+    except Exception:
+        logger.exception("portfolio_chat failed")
+        return Response({"error": "Something went wrong"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 # ─── THE NEW COLLABORATION FORM ENDPOINT ─────────────────────────────────
 @api_view(['POST'])
 @permission_classes([AllowAny])
-@throttle_classes([InquiryThrottle])
+@throttle_classes([InquiryThrottle, GlobalInquiryThrottle])
 def submit_inquiry(request):
+    # Silent honeypot check for automated bots
+    if request.data.get("website") or request.data.get("hp_field"):
+        return Response({"message": "Transmission received"}, status=status.HTTP_201_CREATED)
+
     serializer = CollaborationInquirySerializer(data=request.data)
     if serializer.is_valid():
         inquiry = serializer.save()
-        
-        # Send Email via Resend HTTP API
-        try:
-            resend.api_key = settings.RESEND_API_KEY
-            subject = f"New Inquiry from {inquiry.name} ({inquiry.company})"
-            message = f"Name: {inquiry.name}\n" \
-                      f"Email: {inquiry.email}\n" \
-                      f"Company: {inquiry.company}\n" \
-                      f"Engagement Type: {inquiry.engagement_type}\n\n" \
-                      f"Scope Details:\n{inquiry.scope}"
-                      
-            params = {
-                "from": "Portfolio <onboarding@resend.dev>",
-                "to": [settings.RECEIVER_EMAIL],
-                "subject": subject,
-                "text": message
-            }
-            
-            email_response = resend.Emails.send(params)
-        except Exception as e:
-            # We still return success because the inquiry was saved to DB, 
-            # but we log the email failure.
-            print(f"Email failed to send via Resend: {e}")
+
+        # Send Email via Resend HTTP API with daily cap
+        daily_key = f"daily_inquiry_emails:{now().date().isoformat()}"
+        sent_today = cache.get(daily_key, 0)
+        if sent_today < DAILY_INQUIRY_EMAIL_LIMIT and settings.RESEND_API_KEY and settings.RECEIVER_EMAIL:
+            try:
+                resend.api_key = settings.RESEND_API_KEY
+                subject = f"New Inquiry from {inquiry.name} ({inquiry.company})"
+                message = (
+                    f"Name: {inquiry.name}\n"
+                    f"Email: {inquiry.email}\n"
+                    f"Company: {inquiry.company}\n"
+                    f"Engagement Type: {inquiry.engagement_type}\n\n"
+                    f"Scope Details:\n{inquiry.scope}"
+                )
+
+                params = {
+                    "from": "Portfolio <onboarding@resend.dev>",
+                    "to": [settings.RECEIVER_EMAIL],
+                    "subject": subject,
+                    "text": message,
+                }
+
+                resend.Emails.send(params)
+                cache.set(daily_key, sent_today + 1, timeout=86400)
+            except Exception:
+                logger.warning("Email failed to send via Resend", exc_info=True)
+        elif sent_today >= DAILY_INQUIRY_EMAIL_LIMIT:
+            logger.warning("Daily inquiry email limit reached (%s); skipping Resend", DAILY_INQUIRY_EMAIL_LIMIT)
 
         return Response({"message": "Transmission received"}, status=status.HTTP_201_CREATED)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -414,18 +475,29 @@ def submit_inquiry(request):
 @throttle_classes([AnalyticsThrottle])
 def track_section(request):
     section = request.data.get("section")
-    time_spent = float(request.data.get("time_spent", 0))
+    if not isinstance(section, str) or section.strip() not in ALLOWED_ANALYTICS_SECTIONS:
+        return Response({"error": "Invalid section"}, status=status.HTTP_400_BAD_REQUEST)
+    section = section.strip()
+
+    try:
+        time_spent = float(request.data.get("time_spent", 0))
+    except (TypeError, ValueError):
+        return Response({"error": "Invalid time_spent"}, status=status.HTTP_400_BAD_REQUEST)
+
+    if not math.isfinite(time_spent) or time_spent < 0 or time_spent > 600:
+        return Response({"error": "Invalid time_spent"}, status=status.HTTP_400_BAD_REQUEST)
 
     today = now().date()
 
-    obj, created = SectionAnalytics.objects.get_or_create(
+    obj, _ = SectionAnalytics.objects.get_or_create(
         section=section,
         date=today
     )
 
-    obj.total_time += time_spent
-    obj.total_views += 1
-    obj.save()
+    SectionAnalytics.objects.filter(pk=obj.pk).update(
+        total_time=F("total_time") + time_spent,
+        total_views=F("total_views") + 1,
+    )
 
     return Response({"status": "updated"})
 
@@ -464,11 +536,10 @@ def weekly_ranking(request):
 
 
 @api_view(['POST'])
+@throttle_classes([ViewIncrementThrottle])
 def increment_project_view(request, slug):
-    try:
-        project = Project.objects.get(slug=slug)
-        project.views += 1
-        project.save()
-        return Response({'status': 'view counted', 'new_total': project.views})
-    except Project.DoesNotExist:
+    updated = Project.objects.filter(slug=slug).update(views=F('views') + 1)
+    if not updated:
         return Response({'error': 'Project not found'}, status=404)
+    new_total = Project.objects.values_list('views', flat=True).get(slug=slug)
+    return Response({'status': 'view counted', 'new_total': new_total})

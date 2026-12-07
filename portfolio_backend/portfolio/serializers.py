@@ -18,9 +18,23 @@ class SkillSerializer(serializers.ModelSerializer):
         fields = "__all__"
 
 class CollaborationInquirySerializer(serializers.ModelSerializer):
+    scope = serializers.CharField(max_length=5000, trim_whitespace=True)
+
     class Meta:
         model = CollaborationInquiry
         fields = '__all__'
+
+    def validate_name(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Name cannot be blank.")
+        return cleaned
+
+    def validate_scope(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Scope cannot be blank.")
+        return cleaned
 
 class ExperienceSerializer(serializers.ModelSerializer):
     class Meta:
