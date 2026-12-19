@@ -1,6 +1,6 @@
 # Keval Parmar
 
-> Keval Parmar is an AI application engineer working with Python, LangGraph, Django, and React. This site presents his background, freelance services, six case studies, and contact options.
+> Keval Parmar is an AI application engineer working with Python, LangGraph, Django, React, and Rust. This site presents his background, freelance services, seven case studies, and contact options.
 
 ## Pages
 
@@ -13,3 +13,4 @@
 - [Financial Assistant Bot](https://kevalparmar.me/projects/financial-assistant-bot): Streamlit financial chatbot with LangGraph, Yahoo Finance, and DuckDuckGo search.
 - [Flower Image Generator using DCGAN](https://kevalparmar.me/projects/flower-image-generator-using-dcgan): PyTorch DCGAN trained on the Oxford 102 Flower Dataset.
 - [Museum Ticket Booking Assistant](https://kevalparmar.me/projects/museum-ticket-booking-assistant): Django, MongoDB, and trilingual LangGraph museum ticketing system.
+- [Saptri](https://kevalparmar.me/projects/saptri): Open-source Rust research runtime with a custom agent harness, BYOK model providers, evidence-driven research, and headless browsing.

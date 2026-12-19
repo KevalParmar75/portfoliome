@@ -251,6 +251,25 @@
       "live_url": null,
       "created_at": "2026-02-23T16:06:57.254457Z",
       "views": 18
+    },
+    {
+      "id": 9,
+      "images": [
+        {
+          "id": 54,
+          "image": "https://portfoliome-ge50.onrender.com/media/project_screenshots/15802_ezjwod",
+          "caption": "Saptri research runtime"
+        }
+      ],
+      "title": "Saptri",
+      "slug": "saptri",
+      "short_description": "An open-source, model-agnostic autonomous research runtime built in Rust, featuring a custom agent harness, BYOK model providers, evidence-driven research, headless browsing, and an interactive terminal interface.",
+      "detailed_description": "Saptri is an open-source, Rust-first autonomous research runtime designed to make AI-powered research more transparent, controllable, and evidence-driven.\nUnlike conventional AI wrappers that delegate most of their execution logic to an LLM framework, Saptri features a custom Rust-owned agent harness that manages the complete research lifecycle - from planning and task orchestration to tool execution, context management, checkpoints, recovery, and evidence verification.\nBuilt around a Bring Your Own Key (BYOK) architecture, Saptri supports multiple cloud and local LLM providers, allowing users to select and switch models without depending on a proprietary API gateway or subscription.\nIts research infrastructure combines zero-key web search routing, direct HTTP fetching, and the Obscura headless browser engine to discover, retrieve, and investigate web content. An evidence-first architecture classifies findings by their reliability, preserves source provenance, and supports citation verification to reduce unsupported claims.\nThe application features a custom Ratatui-powered terminal interface, encrypted local credential storage, SQLite-backed session persistence, and Model Context Protocol (MCP) extensibility.\nKey Capabilities:\n- Custom Rust-first agent harness with autonomous planning and bounded execution.\n- Multi-provider BYOK architecture supporting cloud and local LLMs.\n- Model switching and provider-independent session management.\n- Zero-key web search and intelligent website extraction.\n- Obscura-powered headless browser integration.\n- Evidence classification, source provenance, and citation verification.\n- Context management, execution budgets, checkpoints, and recovery.\n- Encrypted API credential storage using AES-256-GCM.\n- SQLite-backed research sessions and evidence persistence.\n- Interactive terminal UI built with Ratatui.\n- MCP client extensibility for external tools and integrations.\n- Markdown research reports and export capabilities.\nSaptri is built around a simple principle: the model provides intelligence, but the runtime controls the research.",
+      "tech_stack": "Rust\nSQLite\nObscura\nPython\nLLMs\nHarness",
+      "github_url": "https://github.com/KevalParmar75/saptri",
+      "live_url": null,
+      "created_at": "2026-12-19T00:00:00Z",
+      "views": 3
     }
   ],
   "skills": [
@@ -369,6 +388,20 @@
     {
       "id": 17,
       "name": "Transformers",
+      "category": "ai",
+      "proficiency": 80,
+      "icon": null
+    },
+    {
+      "id": 18,
+      "name": "Harness",
+      "category": "ai",
+      "proficiency": 80,
+      "icon": null
+    },
+    {
+      "id": 19,
+      "name": "Agentic-AI",
       "category": "ai",
       "proficiency": 80,
       "icon": null

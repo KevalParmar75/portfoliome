@@ -73,13 +73,23 @@ export const PROJECT_SEO_MAP: Record<string, ProjectSeoConfig> = {
     relatedSlugs: ["adiyogi-wellness", "financial-assistant-bot"],
     imageAltBase: "Museum Ticket Booking Assistant Django and LangGraph interface",
   },
+  saptri: {
+    title: "Saptri - Rust Autonomous Research Runtime | Keval Parmar",
+    description:
+      "Case study of Saptri, an open-source, model-agnostic autonomous research runtime built in Rust with a custom agent harness, BYOK model providers, evidence-driven research, headless browsing, and an interactive terminal interface.",
+    homeTeaser:
+      "Open-source Rust research runtime with a custom agent harness, BYOK model providers, evidence-driven browsing, and an interactive terminal interface.",
+    applicationCategory: "DeveloperApplication",
+    relatedSlugs: ["optimus-ai-assistant", "financial-assistant-bot"],
+    imageAltBase: "Saptri autonomous research runtime interface",
+  },
 };
 
 export const PAGE_SEO = {
   home: {
     title: "Keval Parmar | AI Application Engineer Portfolio",
     description:
-      "Portfolio of Keval Parmar, an AI application engineer working with Python, LangGraph, Django, and React. Read his background, skills, and six projects.",
+      "Portfolio of Keval Parmar, an AI application engineer working with Python, LangGraph, Django, React, and Rust. Read his background, skills, and seven projects.",
     path: "/",
   },
   freelance: {
