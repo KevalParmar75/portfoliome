@@ -418,15 +418,6 @@
       "currently_working": false
     },
     {
-      "id": 1,
-      "role": "Python Developer (Summer Intern)",
-      "company": "ELEVATE",
-      "description": "During my internship, I successfully completed three key tasks:\r\n\r\n1. Weather App: Developed a weather application using the OpenWeather API. Users can check real-time weather conditions for any location.\r\n\r\n2. Tic Tac Toe Game: Created an interactive Tic Tac Toe game in Python. It was a fun project that honed my problem-solving skills.\r\n\r\n3. Expense Tracker: Designed an expense tracker application that calculates total expenses. Users can input their spending and get an overview of their financial habits.\r\n\r\nI thoroughly enjoyed contributing to these projects and gained valuable insights into Python development.",
-      "start_date": "2024-07-01",
-      "end_date": "2025-08-01",
-      "currently_working": false
-    },
-    {
       "id": 3,
       "role": "Independent AI Developer & Open Source Contributor",
       "company": "GitHub (Open Source)",
