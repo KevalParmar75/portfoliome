@@ -13,7 +13,13 @@ import { Link, useNavigate } from "react-router-dom";
 import type { IconType } from "react-icons";
 import Navbar from "../components/Navbar";
 import api from "../api/axios";
-import { getProjectHomeTeaser, HOME_SCHEMA, PAGE_SEO, setPageMetadata } from "../seo";
+import {
+  getProjectHomeTeaser,
+  HOME_SCHEMA,
+  optimizeCloudinaryImage,
+  PAGE_SEO,
+  setPageMetadata,
+} from "../seo";
 import {
   LiquidChatOrb,
   LiquidGlassCard,
@@ -58,11 +64,14 @@ import {
   FaRobot,
   FaCogs,
 } from "react-icons/fa";
-import { FiArrowUpRight, FiArrowRight } from "react-icons/fi";
+import { FiChevronDown, FiGrid, FiList } from "react-icons/fi";
 
 const ChatModal = lazy(() => import("../components/ChatModal"));
 const AsciiKoiCanvas = lazy(() => import("../components/AsciiKoiCanvas"));
 const LiquidGlassCursor = lazy(() => import("../components/LiquidGlassCursor"));
+const MagicBento = lazy(() => import("../components/MagicBento"));
+const FlexCarousel = lazy(() => import("../components/FlexCarousel"));
+const PixelCard = lazy(() => import("../components/PixelCard"));
 
 const skillIconMap: Record<string, IconType> = {
   python: SiPython,
@@ -350,110 +359,466 @@ const ScrollBio = ({ text }: { text: string }) => {
   );
 };
 
-/* ── Asymmetric Bento Skills Grid (database-driven, adapts to any counts) ───── */
-const SkillBento = ({ groupedSkills }: { groupedSkills: [string, Skill[]][] }) => {
-  const ref = useRef(null);
-  const inView = useInView(ref, { once: true, amount: 0.15 });
+/* ── Category metadata for MagicBento skills (zero progress bars) ───────────── */
+const SKILL_CATEGORY_META: Record<
+  string,
+  { title: string; subtitle: string; projectFilter: ProjectFilter }
+> = {
+  ai: {
+    title: "AI & Agentic Systems",
+    subtitle: "LLM orchestration, retrieval pipelines & custom harnesses",
+    projectFilter: "ai",
+  },
+  frontend: {
+    title: "Frontend",
+    subtitle: "Production interfaces & rapid prototypes",
+    projectFilter: "fullstack",
+  },
+  backend: {
+    title: "Backend & Data",
+    subtitle: "APIs, auth & hybrid storage",
+    projectFilter: "fullstack",
+  },
+  tools: {
+    title: "Workflow & Tooling",
+    subtitle: "Version control & delivery",
+    projectFilter: "all",
+  },
+};
 
-  // Featured tile = the largest category (ties keep database order)
-  let featuredIdx = 0;
-  groupedSkills.forEach(([, g], i) => {
-    if (g.length > groupedSkills[featuredIdx][1].length) featuredIdx = i;
-  });
+type ProjectFilter = "all" | "ai" | "fullstack" | "systems";
 
-  // Asymmetric spans: featured is 7 cols (×2 rows when content-rich);
-  // the two cards after it fill the 5-col lane beside it, the rest alternate 7/5.
-  const spans: string[] = [];
-  let before = 0, right = 2, after = 0;
-  groupedSkills.forEach((_, i) => {
-    if (i === featuredIdx) {
-      spans.push(
-        groupedSkills.length === 1
-          ? "md:col-span-12"
-          : groupedSkills[featuredIdx][1].length >= 6
-            ? "md:col-span-7 md:row-span-2"
-            : "md:col-span-7"
-      );
-      return;
-    }
-    if (i < featuredIdx) spans.push(before++ % 2 === 0 ? "md:col-span-7" : "md:col-span-5");
-    else if (right-- > 0) spans.push("md:col-span-5");
-    else spans.push(after++ % 2 === 0 ? "md:col-span-7" : "md:col-span-5");
-  });
+const PROJECT_FILTER_LABELS: { id: ProjectFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "ai", label: "AI & Agents" },
+  { id: "fullstack", label: "Full-Stack" },
+  { id: "systems", label: "Systems & ML" },
+];
+
+const PROJECT_FILTER_MAP: Record<string, ProjectFilter[]> = {
+  saptri: ["ai", "systems"],
+  "optimus-ai-assistant": ["ai", "systems"],
+  "adiyogi-wellness": ["ai", "fullstack"],
+  "museum-ticket-booking-assistant": ["ai", "fullstack"],
+  "financial-assistant-bot": ["ai"],
+  "talent-tuner": ["fullstack"],
+  "flower-image-generator-using-dcgan": ["systems"],
+};
+
+const HOME_CAROUSEL_PROJECTS = [
+  {
+    src: "https://res.cloudinary.com/diqfhcesq/image/upload/f_auto,q_auto,w_1200,c_limit/v1/media/project_screenshots/15802_ezjwod",
+    alt: "Saptri autonomous research runtime terminal interface",
+    title: "Saptri",
+    subtitle: "Rust Agent Harness · BYOK",
+    slug: "saptri",
+  },
+  {
+    src: "https://res.cloudinary.com/diqfhcesq/image/upload/f_auto,q_auto,w_1200,c_limit/v1/media/project_screenshots/Screenshot_247_puhsxc",
+    alt: "Adiyogi Wellness React and Django AI platform screenshot",
+    title: "Adiyogi Wellness",
+    subtitle: "React · Django REST · AI",
+    slug: "adiyogi-wellness",
+  },
+  {
+    src: "https://res.cloudinary.com/diqfhcesq/image/upload/f_auto,q_auto,w_1200,c_limit/v1/media/project_screenshots/s1_u7u5hn",
+    alt: "Museum Ticket Booking Assistant web interface screenshot",
+    title: "Museum Ticket Booking",
+    subtitle: "LangGraph · QR Ticketing",
+    slug: "museum-ticket-booking-assistant",
+  },
+  {
+    src: "https://res.cloudinary.com/diqfhcesq/image/upload/f_auto,q_auto,w_1200,c_limit/v1/media/project_screenshots/t1_rsaqxj",
+    alt: "Talent Tuner Flask and Gemini API review app screenshot",
+    title: "Talent Tuner",
+    subtitle: "Flask · Gemini API",
+    slug: "talent-tuner",
+  },
+  {
+    src: "https://res.cloudinary.com/diqfhcesq/image/upload/f_auto,q_auto,w_1200,c_limit/v1/media/project_screenshots/f1_okzso9",
+    alt: "Financial Assistant Bot Streamlit chatbot screenshot",
+    title: "Financial Assistant Bot",
+    subtitle: "LangGraph · Streamlit",
+    slug: "financial-assistant-bot",
+  },
+];
+
+/* ── Interactive About Card (keeps full bio + scannable tabs) ────────────────── */
+const InteractiveAboutCard = ({ bio }: { bio: string }) => {
+  const [tab, setTab] = useState<"overview" | "workflow" | "focus">("overview");
+  const paragraphs = bio
+    .split(/\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const tabs = [
+    { id: "overview" as const, label: "Overview" },
+    { id: "workflow" as const, label: "How I Build" },
+    { id: "focus" as const, label: "Focus Areas" },
+  ];
+
+  const focusPillars = [
+    {
+      title: "Agentic Systems",
+      detail: "Multi-step LangGraph workflows, custom Rust harnesses, tool calling, and reliable fallback paths.",
+    },
+    {
+      title: "RAG & Retrieval",
+      detail: "Hybrid search pipelines grounded in real documents with clear provenance and source citations.",
+    },
+    {
+      title: "Full-Stack AI Apps",
+      detail: "Complete React, TypeScript, Django, and FastAPI products ready for real users beyond a demo.",
+    },
+  ];
+
+  const innerContent = (
+    <div className="p-6 sm:p-8 md:p-10">
+      <div
+        role="tablist"
+        aria-label="About Keval"
+        className="mb-7 flex flex-wrap gap-2 border-b border-white/[0.08] pb-4"
+      >
+        {tabs.map((item) => {
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setTab(item.id)}
+              className={`rounded-full px-4 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] transition-colors cursor-pointer ${
+                active
+                  ? "border border-vermilion/50 bg-vermilion/15 text-ivory"
+                  : "border border-white/[0.08] text-ivory-dim hover:border-white/20 hover:text-ivory"
+              }`}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <AnimatePresence mode="wait">
+        {tab === "overview" && (
+          <motion.div
+            key="overview"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.24, ease: EASE }}
+          >
+            <ScrollBio text={bio} />
+          </motion.div>
+        )}
+
+        {tab === "workflow" && (
+          <motion.div
+            key="workflow"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.24, ease: EASE }}
+            className="space-y-6"
+          >
+            <p className="font-serif text-2xl italic text-ivory md:text-3xl leading-snug">
+              AI-native engineering, backed by systems discipline.
+            </p>
+            <p className="text-base md:text-lg leading-relaxed text-ivory-soft font-light">
+              {paragraphs[1] ?? paragraphs[0]}
+            </p>
+            <div className="grid gap-3 pt-2 sm:grid-cols-3">
+              {[
+                { label: "Speed", note: "Fast scoping & working prototypes" },
+                { label: "Rigor", note: "Explicit state & failure handling" },
+                { label: "Ownership", note: "Clean handoff & clear docs" },
+              ].map((step) => (
+                <div
+                  key={step.label}
+                  className="rounded-xl border border-white/[0.08] bg-black/35 p-4"
+                >
+                  <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-vermilion">
+                    {step.label}
+                  </p>
+                  <p className="mt-1.5 text-sm text-ivory-soft">{step.note}</p>
+                </div>
+              ))}
+            </div>
+          </motion.div>
+        )}
+
+        {tab === "focus" && (
+          <motion.div
+            key="focus"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.24, ease: EASE }}
+            className="space-y-4"
+          >
+            <div className="grid gap-4 md:grid-cols-3">
+              {focusPillars.map((pillar) => (
+                <div
+                  key={pillar.title}
+                  className="rounded-2xl border border-white/[0.08] bg-black/35 p-5"
+                >
+                  <h3 className="font-serif text-xl italic text-ivory">{pillar.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-ivory-soft font-light">
+                    {pillar.detail}
+                  </p>
+                </div>
+              ))}
+            </div>
+            <div className="pt-2">
+              <Link
+                to="/freelance"
+                className="inline-flex min-h-10 items-center rounded-full border border-vermilion/40 bg-vermilion/10 px-5 font-mono text-[11px] uppercase tracking-[0.16em] text-ivory transition-colors hover:bg-vermilion/20"
+              >
+                Explore freelance services
+              </Link>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
 
   return (
-    <div ref={ref} className="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-5">
-      {groupedSkills.map(([category, group], idx) => {
-        const featured = idx === featuredIdx;
-        return (
-          <motion.div
-            key={category}
-            initial={{ opacity: 0, y: 28 }}
-            animate={inView ? { opacity: 1, y: 0 } : {}}
-            transition={{ duration: 0.7, ease: EASE, delay: idx * 0.06 }}
-            className={spans[idx]}
-          >
-            <LiquidGlassCard
-              borderRadius={featured ? 26 : 22}
-              zoom={featured ? 0.87 : 0.86}
-              className={`h-full ${featured ? "p-7 md:p-10" : "p-6 md:p-7"}`}
+    <LiquidGlassCard borderRadius={24} className="overflow-hidden">
+      <Suspense fallback={innerContent}>
+        <PixelCard
+          colors={["#f8fafc", "#f1f5f9", "#cbd5e1"]}
+          glowColor="#cbd5e1"
+          shape="square"
+          origin="center"
+          gap={5}
+          pixelSize={2}
+          speed={35}
+          revealDuration={600}
+          spotlight={0.5}
+          glow={0.5}
+          opacity={0.35}
+          fade={0.7}
+          trigger="hover"
+          radius={24}
+          clickPulse
+          intro
+          noFocus
+          theme="dark"
+          className="about-pixel-card"
+        >
+          {innerContent}
+        </PixelCard>
+      </Suspense>
+    </LiquidGlassCard>
+  );
+};
+
+/* ── ReactBits MagicBento Skills Section (no progress bars) ─────────────────── */
+const SkillBento = ({
+  groupedSkills,
+  onExploreFilter,
+  ready,
+}: {
+  groupedSkills: [string, Skill[]][];
+  onExploreFilter: (filter: ProjectFilter) => void;
+  ready: boolean;
+}) => {
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+
+  // Order so AI leads on the left (2x2), frontend spans top-right (2x1), backend + tools sit bottom-right (1x1 each).
+  const ordered = [...groupedSkills].sort((a, b) => {
+    const rank: Record<string, number> = { ai: 0, frontend: 1, backend: 2, tools: 3 };
+    return (rank[a[0].toLowerCase()] ?? 9) - (rank[b[0].toLowerCase()] ?? 9);
+  });
+
+  const largestIdx = ordered.reduce(
+    (best, curr, idx) => (curr[1].length > ordered[best][1].length ? idx : best),
+    0
+  );
+
+  const items = ordered.map(([category, group], idx) => {
+    const key = category.toLowerCase();
+    const meta = SKILL_CATEGORY_META[key] ?? {
+      title: category,
+      subtitle: `${group.length} technologies`,
+      projectFilter: "all" as ProjectFilter,
+    };
+    const isFeatured = idx === largestIdx;
+    const isWide = !isFeatured && key === "frontend";
+    const colSpan = isFeatured ? 2 : isWide ? 2 : 1;
+    const rowSpan = isFeatured ? 2 : 1;
+
+    return {
+      id: category,
+      title: meta.title,
+      colSpan,
+      rowSpan,
+      content: (
+        <div className="flex h-full flex-col justify-between gap-4">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.22em] text-vermilion">
+                <span className="h-1.5 w-1.5 rounded-full bg-vermilion shadow-[0_0_6px_#E98259]" />
+                {category}
+              </span>
+              <span className="font-mono text-[10px] tabular-nums text-ivory-faint">
+                {group.length} {group.length === 1 ? "item" : "items"}
+              </span>
+            </div>
+            <h3
+              className={`mt-2 font-serif italic font-normal text-ivory ${
+                isFeatured ? "text-2xl md:text-3xl" : "text-xl md:text-2xl"
+              }`}
             >
-              <div className="flex items-center gap-3 mb-5 md:mb-6">
-                <span className="w-1.5 h-1.5 rounded-full bg-vermilion shadow-[0_0_6px_#E98259]" />
+              {meta.title}
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-ivory-dim">
+              {meta.subtitle}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {group.map((skill) => {
+              const Icon = skillIconMap[skill.name.toLowerCase()] || FaServer;
+              return (
                 <span
-                  className={`font-mono tracking-[0.28em] uppercase text-vermilion ${
-                    featured ? "text-xs md:text-sm" : "text-[11px]"
-                  }`}
+                  key={skill.id}
+                  className={`skill-chip group ${isFeatured ? "skill-chip-lg" : ""}`}
                 >
-                  {category}
+                  <Icon
+                    aria-hidden="true"
+                    className={`text-vermilion transition-colors duration-300 group-hover:text-ivory ${
+                      isFeatured ? "text-sm" : "text-xs"
+                    }`}
+                  />
+                  <span
+                    className={`font-mono text-ivory-soft transition-colors duration-300 group-hover:text-ivory ${
+                      isFeatured ? "text-xs" : "text-[11px]"
+                    }`}
+                  >
+                    {skill.name}
+                  </span>
                 </span>
-              </div>
-              <div className="flex flex-wrap gap-2.5 md:gap-3">
-                {group.map((skill, i) => {
-                  const Icon = skillIconMap[skill.name.toLowerCase()] || FaServer;
-                  return (
-                    <motion.div
-                      key={skill.id}
-                      initial={{ opacity: 0, scale: 0.9 }}
-                      animate={inView ? { opacity: 1, scale: 1 } : {}}
-                      transition={{ duration: 0.45, ease: EASE, delay: idx * 0.06 + i * 0.03 }}
-                      whileHover={{ y: -3 }}
-                      className={`skill-chip group ${featured ? "skill-chip-lg" : ""}`}
-                    >
-                      <Icon
-                        aria-hidden="true"
-                        className={`text-vermilion group-hover:text-ivory transition-colors duration-300 ${
-                          featured ? "text-base" : "text-sm"
-                        }`}
-                      />
-                      <span
-                        className={`font-mono text-ivory-soft group-hover:text-ivory transition-colors duration-300 ${
-                          featured ? "text-[13px]" : "text-xs"
-                        }`}
-                      >
-                        {skill.name}
-                      </span>
-                    </motion.div>
-                  );
-                })}
-              </div>
-            </LiquidGlassCard>
+              );
+            })}
+          </div>
+        </div>
+      ),
+    };
+  });
+
+  const activeEntry = selectedCategory
+    ? ordered.find(([cat]) => cat === selectedCategory)
+    : null;
+  const activeMeta = selectedCategory
+    ? SKILL_CATEGORY_META[selectedCategory.toLowerCase()]
+    : null;
+
+  return (
+    <div className="skills-magic-bento">
+      {ready ? (
+        <Suspense
+          fallback={
+            <div className="grid min-h-[200px] place-items-center font-mono text-xs text-ivory-faint">
+              Loading stack...
+            </div>
+          }
+        >
+          <MagicBento
+            items={items}
+            columns={4}
+            rowHeight={200}
+            gap={12}
+            radius={20}
+            theme="dark"
+            glowColor="#E98259"
+            enableBorderGlow={true}
+            enableSpotlight={true}
+            spotlightRadius={300}
+            clickEffect={true}
+            enableStars={false}
+            onItemClick={(item) => {
+              const id = String(item.id ?? "");
+              setSelectedCategory((prev) => (prev === id ? null : id));
+            }}
+          />
+        </Suspense>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {items.map((item) => (
+            <div
+              key={item.id}
+              className="rounded-[20px] border border-white/[0.09] bg-black/40 p-5"
+              style={{ gridColumn: `span ${Math.min(item.colSpan, 1)}` }}
+            >
+              {item.content}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <AnimatePresence>
+        {activeEntry && activeMeta && (
+          <motion.div
+            key={activeEntry[0]}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.22, ease: EASE }}
+            className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-vermilion/25 bg-black/45 px-5 py-3.5 backdrop-blur-md"
+          >
+            <p className="text-sm text-ivory-soft">
+              <span className="font-medium text-ivory">{activeMeta.title}:</span>{" "}
+              {activeMeta.subtitle}
+            </p>
+            <button
+              type="button"
+              onClick={() => onExploreFilter(activeMeta.projectFilter)}
+              className="inline-flex min-h-9 items-center rounded-full border border-vermilion/45 bg-vermilion/15 px-4 font-mono text-[11px] uppercase tracking-[0.12em] text-ivory transition-colors hover:bg-vermilion/25 cursor-pointer"
+            >
+              View matching projects
+            </button>
           </motion.div>
-        );
-      })}
+        )}
+      </AnimatePresence>
     </div>
   );
 };
 
-/* ── Experience timeline with Liquid Glass Cards ────────────────────────────── */
-const ExperienceItem = ({ exp, idx }: { exp: Experience; idx: number }) => {
+/* ── Interactive Experience Timeline with Expandable Liquid Glass Cards ─────── */
+const formatExperiencePeriod = (exp: Experience) => {
+  if (!exp.start_date && !exp.end_date) {
+    return exp.currently_working ? "Present" : "Independent / Events";
+  }
+  const start = exp.start_date ?? "";
+  const end = exp.currently_working ? "Present" : exp.end_date ?? "Ongoing";
+  return start ? `${start} — ${end}` : end;
+};
+
+const ExperienceItem = ({
+  exp,
+  idx,
+  isOpen,
+  onToggle,
+}: {
+  exp: Experience;
+  idx: number;
+  isOpen: boolean;
+  onToggle: () => void;
+}) => {
   const ref = useRef(null);
   const inView = useInView(ref, { once: true, amount: 0.3 });
   return (
-    <div ref={ref} className="relative pl-8 md:pl-14 pb-8 md:pb-10 last:pb-0">
+    <div ref={ref} className="relative pl-8 md:pl-14 pb-6 md:pb-8 last:pb-0">
       {/* Refractive Crystal Node on Timeline */}
       <motion.span
-        className="absolute left-[-6px] top-7 w-[13px] h-[13px] rounded-full border border-vermilion/60 bg-vermilion shadow-[0_0_12px_rgba(233,130,89,0.5)] z-10"
+        className={`absolute left-[-6px] top-7 w-[13px] h-[13px] rounded-full border z-10 transition-shadow duration-300 ${
+          isOpen
+            ? "border-vermilion bg-vermilion shadow-[0_0_16px_rgba(233,130,89,0.75)]"
+            : "border-vermilion/55 bg-[#0c0c0c] shadow-[0_0_10px_rgba(233,130,89,0.3)]"
+        }`}
         initial={{ scale: 0 }}
         animate={inView ? { scale: 1 } : {}}
         transition={{ type: "spring", stiffness: 320, damping: 18, delay: 0.1 }}
@@ -466,21 +831,50 @@ const ExperienceItem = ({ exp, idx }: { exp: Experience; idx: number }) => {
         animate={inView ? { opacity: 1, x: 0 } : {}}
         transition={{ duration: 0.75, ease: EASE, delay: idx * 0.06 }}
       >
-        <LiquidGlassCard
-          borderRadius={22}
-          zoom={0.86}
-          className="p-6 md:p-8 transition-transform duration-500 hover:-translate-y-0.5"
-        >
-          <span className="font-mono text-[10px] md:text-[11px] tracking-[0.25em] uppercase text-vermilion">
-            {exp.start_date} — {exp.currently_working ? "Present" : exp.end_date}
-          </span>
-          <h3 className="font-serif italic text-xl md:text-3xl text-ivory mt-2 mb-1 drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]">
-            {exp.role}
-          </h3>
-          <p className="text-sm md:text-base text-vermilion mb-4 font-medium">{exp.company}</p>
-          <p className="text-sm md:text-[15px] leading-relaxed text-ivory-soft max-w-2xl font-light drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
-            {exp.description}
-          </p>
+        <LiquidGlassCard borderRadius={22} zoom={0.86} className="overflow-hidden">
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={isOpen}
+            className="flex w-full items-start justify-between gap-4 p-6 md:p-7 text-left cursor-pointer"
+          >
+            <div className="min-w-0">
+              <span className="font-mono text-[10px] md:text-[11px] tracking-[0.22em] uppercase text-vermilion">
+                {formatExperiencePeriod(exp)}
+              </span>
+              <h3 className="font-serif italic text-xl md:text-3xl text-ivory mt-1.5 drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]">
+                {exp.role}
+              </h3>
+              <p className="text-sm md:text-base text-ivory-dim mt-1 font-medium">
+                {exp.company}
+              </p>
+            </div>
+            <span
+              aria-hidden="true"
+              className={`liquid-icon-box mt-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-vermilion transition-transform duration-300 ${
+                isOpen ? "rotate-180" : "rotate-0"
+              }`}
+            >
+              <FiChevronDown size={16} />
+            </span>
+          </button>
+
+          <AnimatePresence initial={false}>
+            {isOpen && (
+              <motion.div
+                key="desc"
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: "auto", opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.28, ease: EASE }}
+                className="overflow-hidden"
+              >
+                <p className="border-t border-white/[0.07] px-6 pb-6 pt-4 md:px-7 md:pb-7 text-sm md:text-[15px] leading-relaxed text-ivory-soft max-w-2xl font-light whitespace-pre-line">
+                  {exp.description}
+                </p>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </LiquidGlassCard>
       </motion.div>
     </div>
@@ -491,6 +885,8 @@ const ExperienceTimeline = ({ experience }: { experience: Experience[] }) => {
   const ref = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start 0.75", "end 0.65"] });
   const scaleY = useSpring(scrollYProgress, { stiffness: 120, damping: 26 });
+  const [openIdx, setOpenIdx] = useState<number>(experience.length > 0 ? experience.length - 1 : 0);
+
   return (
     <div ref={ref} className="relative ml-2">
       {/* Liquid Glass Vertical Spine */}
@@ -500,10 +896,28 @@ const ExperienceTimeline = ({ experience }: { experience: Experience[] }) => {
         style={{ scaleY }}
       />
       {experience.map((exp, idx) => (
-        <ExperienceItem key={exp.id} exp={exp} idx={idx} />
+        <ExperienceItem
+          key={exp.id}
+          exp={exp}
+          idx={idx}
+          isOpen={openIdx === idx}
+          onToggle={() => setOpenIdx((current) => (current === idx ? -1 : idx))}
+        />
       ))}
     </div>
   );
+};
+
+const getProjectPreviewImage = (project: Project): string | null => {
+  const raw = project.images?.[0]?.image;
+  if (!raw) return null;
+  const normalized = raw.includes("portfoliome-ge50.onrender.com/media/project_screenshots/")
+    ? raw.replace(
+        "https://portfoliome-ge50.onrender.com/media/project_screenshots/",
+        "https://res.cloudinary.com/diqfhcesq/image/upload/v1/media/project_screenshots/"
+      )
+    : raw;
+  return optimizeCloudinaryImage(normalized, 1200);
 };
 
 /* ── Editorial project row inside Liquid Glass Card ─────────────────────────── */
@@ -513,6 +927,8 @@ const ProjectRow = ({ project, idx }: { project: Project; idx: number }) => {
   const inView = useInView(ref, { once: true, amount: 0.25 });
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
   const numY = useTransform(scrollYProgress, [0, 1], [30, -30]);
+  const [imgFailed, setImgFailed] = useState(false);
+  const previewImage = imgFailed ? null : getProjectPreviewImage(project);
 
   return (
     <motion.div
@@ -527,15 +943,39 @@ const ProjectRow = ({ project, idx }: { project: Project; idx: number }) => {
         onClick={() => navigate(`/projects/${project.slug}`)}
         className="group cursor-pointer transition-transform duration-500 hover:-translate-y-1"
       >
+        {/* First project screenshot faded cleanly before the Case study button */}
+        {previewImage && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 z-0 w-[82%] overflow-hidden md:w-[76%]"
+            style={{
+              maskImage:
+                "linear-gradient(90deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.85) 52%, rgba(0,0,0,0.28) 78%, transparent 98%)",
+              WebkitMaskImage:
+                "linear-gradient(90deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.85) 52%, rgba(0,0,0,0.28) 78%, transparent 98%)",
+            }}
+          >
+            <img
+              src={previewImage}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              onError={() => setImgFailed(true)}
+              className="h-full w-full object-cover object-left-top opacity-[0.58] transition-all duration-700 ease-out group-hover:scale-[1.04] group-hover:opacity-[0.72]"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-black/55 via-black/30 to-transparent" />
+          </div>
+        )}
+
         {/* Parallax ghost number */}
         <motion.span
           style={{ y: numY }}
-          className="absolute right-4 md:right-10 top-1/2 -translate-y-1/2 font-serif italic text-[5.5rem] md:text-[8.5rem] leading-none text-ivory/[0.045] select-none pointer-events-none"
+          className="absolute right-4 md:right-10 top-1/2 -translate-y-1/2 z-[1] font-serif italic text-[5.5rem] md:text-[8.5rem] leading-none text-ivory/[0.045] select-none pointer-events-none"
         >
           {String(idx + 1).padStart(2, "0")}
         </motion.span>
 
-        <div className="relative grid grid-cols-[auto_1fr_auto] items-center gap-4 md:gap-10 py-7 md:py-10 px-6 md:px-10">
+        <div className="relative z-10 grid grid-cols-[auto_1fr_auto] items-center gap-4 md:gap-10 py-7 md:py-10 px-6 md:px-10">
           <span className="font-mono text-[10px] md:text-xs text-vermilion tracking-[0.25em] self-start pt-2 md:pt-3">
             {String(idx + 1).padStart(2, "0")}
           </span>
@@ -555,9 +995,9 @@ const ProjectRow = ({ project, idx }: { project: Project; idx: number }) => {
             </p>
           </div>
 
-          <div className="liquid-icon-box w-11 h-11 md:w-14 md:h-14 rounded-full flex items-center justify-center shrink-0 transition-all duration-500 group-hover:border-vermilion/50 group-hover:bg-[#000000]/15 group-hover:rotate-45">
-            <FiArrowUpRight className="text-base md:text-xl text-vermilion group-hover:text-ivory transition-colors duration-300" />
-          </div>
+          <span className="inline-flex min-h-10 items-center rounded-full border border-white/15 px-4 font-mono text-[11px] uppercase tracking-[0.14em] text-ivory-soft shrink-0 transition-all duration-300 group-hover:border-vermilion/55 group-hover:bg-vermilion/15 group-hover:text-ivory">
+            Case study
+          </span>
         </div>
       </LiquidGlassCard>
     </motion.div>
@@ -589,7 +1029,6 @@ const SocialLink = ({ link, idx }: { link: Social; idx: number }) => {
           <span className="font-mono text-xs tracking-[0.2em] uppercase text-ivory-soft group-hover:text-ivory transition-colors duration-300">
             Start a project inquiry
           </span>
-          <FiArrowUpRight aria-hidden="true" className="text-xs text-vermilion group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all duration-300" />
         </Link>
       </motion.div>
     );
@@ -611,7 +1050,6 @@ const SocialLink = ({ link, idx }: { link: Social; idx: number }) => {
       <span className="font-mono text-xs tracking-[0.2em] uppercase text-ivory-soft group-hover:text-ivory transition-colors duration-300">
         {link.name}
       </span>
-      <FiArrowUpRight aria-hidden="true" className="text-xs text-vermilion group-hover:text-vermilion group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all duration-300" />
     </motion.a>
   );
 };
@@ -673,10 +1111,9 @@ const Hero = ({ onChat, projectCount }: { onChat: () => void; projectCount: numb
           <LiquidGlassPill
             onClick={() => document.getElementById("projects")?.scrollIntoView({ behavior: "smooth" })}
             variant="primary"
-            className="group px-7 py-3.5 text-sm font-medium text-ivory"
+            className="px-7 py-3.5 text-sm font-medium text-ivory"
           >
             <span>View Projects{projectCount > 0 ? ` (${projectCount})` : ""}</span>
-            <FiArrowRight className="text-vermilion transition-transform duration-300 group-hover:translate-x-1" />
           </LiquidGlassPill>
 
           <LiquidGlassPill
@@ -716,19 +1153,25 @@ export default function Home() {
     contact: 0,
   });
   const [currentView, setCurrentView] = useState("hero");
+  const [mostViewed, setMostViewed] = useState("about");
   const [hasSpentEnoughTime, setHasSpentEnoughTime] = useState(false);
+  const [projectFilter, setProjectFilter] = useState<ProjectFilter>("all");
+  const [projectView, setProjectView] = useState<"list" | "lens">("list");
+  const [lensProjectIdx, setLensProjectIdx] = useState(0);
 
   useEffect(() => {
     setPageMetadata({ ...PAGE_SEO.home, structuredData: HOME_SCHEMA });
-    if (localStorage.getItem("dismissedAI") !== null) {
-      setDismissSuggestion(true);
-    }
 
-    const frame = window.requestAnimationFrame(() => setShowKoi(true));
-    setShowCursor(
-      window.matchMedia("(pointer: fine)").matches &&
-        !window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    );
+    const frame = window.requestAnimationFrame(() => {
+      if (localStorage.getItem("dismissedAI") !== null) {
+        setDismissSuggestion(true);
+      }
+      setShowKoi(true);
+      setShowCursor(
+        window.matchMedia("(pointer: fine)").matches &&
+          !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      );
+    });
 
     const hydrateLiveBackend = () => {
       api.get<Project[]>("projects/").then((res) => setProjects(res.data)).catch(() => {});
@@ -794,6 +1237,10 @@ export default function Home() {
       setCurrentView((previous) => previous === nextView ? previous : nextView);
       if (active) {
         timeSpent.current[active]++;
+        const topSection = Object.keys(timeSpent.current).reduce((a, b) =>
+          timeSpent.current[a] > timeSpent.current[b] ? a : b
+        );
+        setMostViewed((previous) => (previous === topSection ? previous : topSection));
         if (!thresholdReached && timeSpent.current[active] > 5) {
           thresholdReached = true;
           setHasSpentEnoughTime(true);
@@ -804,9 +1251,6 @@ export default function Home() {
     return () => clearInterval(id);
   }, []);
 
-  const mostViewed = Object.keys(timeSpent.current).reduce((a, b) =>
-    timeSpent.current[a] > timeSpent.current[b] ? a : b
-  );
   const finalRecommendation =
     backendRecommendation && backendRecommendation !== currentView
       ? backendRecommendation
@@ -836,6 +1280,21 @@ export default function Home() {
       return acc;
     }, {})
   ) as [string, Skill[]][];
+
+  const filteredProjects =
+    projectFilter === "all"
+      ? projects
+      : projects.filter((p) => PROJECT_FILTER_MAP[p.slug]?.includes(projectFilter));
+
+  const activeLensEntry =
+    HOME_CAROUSEL_PROJECTS[lensProjectIdx] ?? HOME_CAROUSEL_PROJECTS[0];
+  const activeLensProject = projects.find((p) => p.slug === activeLensEntry.slug);
+
+  const handleExploreFilter = (filter: ProjectFilter) => {
+    setProjectFilter(filter);
+    setProjectView("list");
+    document.getElementById("projects")?.scrollIntoView({ behavior: "smooth" });
+  };
 
   return (
     <motion.div
@@ -902,7 +1361,7 @@ export default function Home() {
               >
                 <p className="text-xs text-ivory-dim mb-1">Most explored section</p>
                 <p className="text-sm text-ivory font-medium capitalize">
-                  {finalRecommendation} <span className="text-vermilion">↗</span>
+                  {finalRecommendation}
                 </p>
               </div>
               {trendingProject && (
@@ -912,7 +1371,7 @@ export default function Home() {
                 >
                   <p className="text-xs text-ivory-dim mb-1">Trending project</p>
                   <p className="text-sm text-ivory font-medium">
-                    {trendingProject.title} <span className="text-vermilion">↗</span>
+                    {trendingProject.title}
                   </p>
                 </div>
               )}
@@ -952,9 +1411,7 @@ export default function Home() {
                   {about.headline}
                 </p>
               </div>
-              <LiquidGlassCard borderRadius={28} className="p-8 md:p-12">
-                <ScrollBio text={about.bio} />
-              </LiquidGlassCard>
+              <InteractiveAboutCard bio={about.bio} />
             </div>
           </section>
         )}
@@ -963,8 +1420,17 @@ export default function Home() {
 
         {/* ── SKILLS ────────────────────────────────────────────────── */}
         <section id="skills" className="relative py-16 md:py-28 max-w-6xl mx-auto px-6 md:px-10">
-          <SectionHeader index="02" eyebrow="tech.stack" title="Architecture Stack" />
-          <SkillBento groupedSkills={groupedSkills} />
+          <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
+            <SectionHeader index="02" eyebrow="tech.stack" title="Architecture Stack" className="mb-0" />
+            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-ivory-faint">
+              Click any tile to jump to matching builds
+            </p>
+          </div>
+          <SkillBento
+            groupedSkills={groupedSkills}
+            onExploreFilter={handleExploreFilter}
+            ready={showKoi}
+          />
         </section>
 
         {/* ── FLOATING REFRACTIVE QUOTE BREAK 1 ─────────────────────── */}
@@ -997,12 +1463,144 @@ export default function Home() {
 
         {/* ── PROJECTS ──────────────────────────────────────────────── */}
         <section id="projects" className="relative py-16 md:py-28 max-w-6xl mx-auto px-6 md:px-10">
-          <SectionHeader index="04" eyebrow="case.studies" title="Selected Work" />
-          <div className="space-y-5">
-            {projects.map((project, idx) => (
-              <ProjectRow key={project.id} project={project} idx={idx} />
-            ))}
+          <div className="mb-10 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+            <SectionHeader index="04" eyebrow="case.studies" title="Selected Work" className="mb-0" />
+
+            <div className="flex flex-wrap items-center gap-3">
+              {projectView === "list" && (
+                <div
+                  role="tablist"
+                  aria-label="Filter projects"
+                  className="flex flex-wrap gap-1.5"
+                >
+                  {PROJECT_FILTER_LABELS.map((tab) => {
+                    const active = projectFilter === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setProjectFilter(tab.id)}
+                        className={`rounded-full px-3.5 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+                          active
+                            ? "border border-vermilion/50 bg-vermilion/15 text-ivory"
+                            : "border border-white/[0.1] bg-black/30 text-ivory-dim hover:border-white/25 hover:text-ivory"
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="inline-flex rounded-full border border-white/[0.1] bg-black/40 p-1">
+                <button
+                  type="button"
+                  aria-pressed={projectView === "list"}
+                  onClick={() => setProjectView("list")}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+                    projectView === "list"
+                      ? "bg-vermilion/20 text-ivory"
+                      : "text-ivory-dim hover:text-ivory"
+                  }`}
+                >
+                  <FiList size={12} aria-hidden="true" />
+                  List
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={projectView === "lens"}
+                  onClick={() => setProjectView("lens")}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+                    projectView === "lens"
+                      ? "bg-vermilion/20 text-ivory"
+                      : "text-ivory-dim hover:text-ivory"
+                  }`}
+                >
+                  <FiGrid size={12} aria-hidden="true" />
+                  Lens
+                </button>
+              </div>
+            </div>
           </div>
+
+          <AnimatePresence mode="wait">
+            {projectView === "list" ? (
+              <motion.div
+                key={`list-${projectFilter}`}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.25, ease: EASE }}
+                className="space-y-5"
+              >
+                {filteredProjects.map((project, idx) => (
+                  <ProjectRow key={project.id} project={project} idx={idx} />
+                ))}
+              </motion.div>
+            ) : (
+              <motion.div
+                key="lens"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.25, ease: EASE }}
+              >
+                <div className="relative h-[440px] w-full sm:h-[510px] md:h-[560px]">
+                  {showKoi ? (
+                    <Suspense
+                      fallback={
+                        <div className="flex h-full items-center justify-center font-mono text-xs text-ivory-faint">
+                          Loading lens showcase...
+                        </div>
+                      }
+                    >
+                      <FlexCarousel
+                        items={HOME_CAROUSEL_PROJECTS.map(({ src, alt, title, subtitle }) => ({
+                          src,
+                          alt,
+                          title,
+                          subtitle,
+                        }))}
+                        preset="liquid"
+                        intro="rise"
+                        cardHeight={0.5}
+                        gap={12}
+                        squeeze={0.2}
+                        focusOnClick
+                        captions
+                        captureWheel={false}
+                        onChange={(idx) => setLensProjectIdx(idx)}
+                        className="text-ivory"
+                      />
+                    </Suspense>
+                  ) : null}
+                </div>
+                {activeLensProject && (
+                  <LiquidGlassCard borderRadius={22} zoom={0.86} className="mt-4 p-5 sm:p-6">
+                    <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between md:gap-8">
+                      <div>
+                        <h3 className="font-serif text-2xl italic text-ivory">
+                          {activeLensProject.title}
+                        </h3>
+                        <p className="mt-1 max-w-2xl text-sm text-ivory-soft font-light">
+                          {getProjectHomeTeaser(activeLensProject)}
+                        </p>
+                      </div>
+                      <Link
+                        to={`/projects/${activeLensProject.slug}`}
+                        className="liquid-pill-btn liquid-pill-primary inline-flex min-h-11 w-fit shrink-0 items-center rounded-full px-6 text-xs font-medium text-ivory"
+                      >
+                        Read case study
+                      </Link>
+                    </div>
+                  </LiquidGlassCard>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </section>
 
         {/* ── FLOATING REFRACTIVE QUOTE BREAK 2 ─────────────────────── */}
@@ -1024,9 +1622,10 @@ export default function Home() {
 
           <LiquidGlassCard borderRadius={26} className="p-7 md:p-10">
             <p className="text-sm md:text-base text-ivory-soft font-light leading-relaxed mb-7 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]">
-              This site brings together my background, engineering stack, and six shipped systems.
-              If you want the full breakdown of services, delivery process, and technical FAQs—or
-              want to send details for a new build—continue to the dedicated pages below.
+              This site brings together my background, engineering stack, and {projects.length}{" "}
+              shipped systems. If you want the full breakdown of services, delivery process, and
+              technical FAQs—or want to send details for a new build—continue to the dedicated
+              pages below.
             </p>
             <div className="flex flex-wrap gap-3.5">
               <LiquidGlassPill
@@ -1035,7 +1634,6 @@ export default function Home() {
                 className="px-6 py-3 text-xs font-mono tracking-wider uppercase text-ivory"
               >
                 <span>Explore freelance AI services</span>
-                <FiArrowUpRight className="text-sm text-vermilion" />
               </LiquidGlassPill>
               <LiquidGlassPill
                 to="/collaborate"
@@ -1043,7 +1641,6 @@ export default function Home() {
                 className="px-6 py-3 text-xs font-mono tracking-wider uppercase text-ivory"
               >
                 <span>Send a project inquiry</span>
-                <FiArrowUpRight className="text-sm text-vermilion" />
               </LiquidGlassPill>
             </div>
           </LiquidGlassCard>
@@ -1334,7 +1931,36 @@ export default function Home() {
             inset 0 1px 0.5px rgba(255, 255, 255, 0.3),
             0 6px 20px rgba(0, 0, 0, 0.4);
         }
-        .skill-chip-lg { padding: 0.7rem 1.25rem; gap: 0.7rem; }
+        .skill-chip-lg { padding: 0.65rem 1.15rem; gap: 0.65rem; }
+
+        /* ── PixelCard Inside Liquid Glass About Card ──────────────── */
+        .about-pixel-card {
+          display: block !important;
+          width: 100% !important;
+          height: auto !important;
+          background: transparent !important;
+          box-shadow: none !important;
+        }
+        .about-pixel-card > [data-rim] {
+          display: none;
+        }
+
+        /* ── MagicBento Liquid Glass Blending ──────────────────────── */
+        .skills-magic-bento .magic-bento__card {
+          background: rgba(6, 10, 8, 0.42);
+          backdrop-filter: url(#home-liquid-glass) blur(4px) saturate(145%) brightness(0.78);
+          -webkit-backdrop-filter: blur(4px) saturate(145%) brightness(0.78);
+        }
+        @media (max-width: 1023px) {
+          .skills-magic-bento .magic-bento {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            grid-auto-rows: auto !important;
+          }
+          .skills-magic-bento .magic-bento__cell {
+            grid-column: span 2 / span 2 !important;
+            grid-row: span 1 / span 1 !important;
+          }
+        }
 
         /* ── Spherical Liquid Glass Chat Orb ───────────────────────── */
         .liquid-chat-orb {
