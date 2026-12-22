@@ -425,6 +425,35 @@ def portfolio_chat(request):
         return Response({"error": "Something went wrong"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+def _send_inquiry_email(*, subject: str, message: str, reply_to: str | None = None) -> bool:
+    """Send an inquiry email via Resend with a daily cap. Returns True if sent."""
+    daily_key = f"daily_inquiry_emails:{now().date().isoformat()}"
+    sent_today = cache.get(daily_key, 0)
+    if sent_today >= DAILY_INQUIRY_EMAIL_LIMIT:
+        logger.warning("Daily inquiry email limit reached (%s); skipping Resend", DAILY_INQUIRY_EMAIL_LIMIT)
+        return False
+    if not (settings.RESEND_API_KEY and settings.RECEIVER_EMAIL):
+        logger.warning("Resend credentials not configured; skipping email send")
+        return False
+
+    try:
+        resend.api_key = settings.RESEND_API_KEY
+        params = {
+            "from": "Portfolio <onboarding@resend.dev>",
+            "to": [settings.RECEIVER_EMAIL],
+            "subject": subject,
+            "text": message,
+        }
+        if reply_to:
+            params["reply_to"] = [reply_to]
+        resend.Emails.send(params)
+        cache.set(daily_key, sent_today + 1, timeout=86400)
+        return True
+    except Exception:
+        logger.warning("Email failed to send via Resend", exc_info=True)
+        return False
+
+
 # ─── THE NEW COLLABORATION FORM ENDPOINT ─────────────────────────────────
 @api_view(['POST'])
 @permission_classes([AllowAny])
@@ -438,37 +467,51 @@ def submit_inquiry(request):
     if serializer.is_valid():
         inquiry = serializer.save()
 
-        # Send Email via Resend HTTP API with daily cap
-        daily_key = f"daily_inquiry_emails:{now().date().isoformat()}"
-        sent_today = cache.get(daily_key, 0)
-        if sent_today < DAILY_INQUIRY_EMAIL_LIMIT and settings.RESEND_API_KEY and settings.RECEIVER_EMAIL:
-            try:
-                resend.api_key = settings.RESEND_API_KEY
-                subject = f"New Inquiry from {inquiry.name} ({inquiry.company})"
-                message = (
-                    f"Name: {inquiry.name}\n"
-                    f"Email: {inquiry.email}\n"
-                    f"Company: {inquiry.company}\n"
-                    f"Engagement Type: {inquiry.engagement_type}\n\n"
-                    f"Scope Details:\n{inquiry.scope}"
-                )
-
-                params = {
-                    "from": "Portfolio <onboarding@resend.dev>",
-                    "to": [settings.RECEIVER_EMAIL],
-                    "subject": subject,
-                    "text": message,
-                }
-
-                resend.Emails.send(params)
-                cache.set(daily_key, sent_today + 1, timeout=86400)
-            except Exception:
-                logger.warning("Email failed to send via Resend", exc_info=True)
-        elif sent_today >= DAILY_INQUIRY_EMAIL_LIMIT:
-            logger.warning("Daily inquiry email limit reached (%s); skipping Resend", DAILY_INQUIRY_EMAIL_LIMIT)
+        subject = f"New Inquiry from {inquiry.name} ({inquiry.company})"
+        message = (
+            f"Name: {inquiry.name}\n"
+            f"Email: {inquiry.email}\n"
+            f"Company: {inquiry.company}\n"
+            f"Engagement Type: {inquiry.engagement_type}\n\n"
+            f"Scope Details:\n{inquiry.scope}"
+        )
+        _send_inquiry_email(subject=subject, message=message, reply_to=inquiry.email)
 
         return Response({"message": "Transmission received"}, status=status.HTTP_201_CREATED)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+# ─── FREELANCE INQUIRY ENDPOINT (EMAIL ONLY, NO DB STORAGE) ──────────────
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@throttle_classes([InquiryThrottle, GlobalInquiryThrottle])
+def submit_freelance_inquiry(request):
+    # Silent honeypot check for automated bots
+    if request.data.get("website") or request.data.get("hp_field"):
+        return Response({"message": "Inquiry received"}, status=status.HTTP_201_CREATED)
+
+    serializer = CollaborationInquirySerializer(data=request.data)
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    data = serializer.validated_data
+    company = (data.get("company") or "").strip()
+    subject = f"New Freelance Inquiry from {data['name']}" + (f" ({company})" if company else "")
+    message = (
+        f"Name: {data['name']}\n"
+        f"Email: {data['email']}\n"
+        f"Company / Project: {company or 'N/A'}\n"
+        f"Focus Area: {data['engagement_type']}\n\n"
+        f"Project Details:\n{data['scope']}"
+    )
+
+    if not _send_inquiry_email(subject=subject, message=message, reply_to=data["email"]):
+        return Response(
+            {"error": "Unable to send inquiry email right now. Please try again later."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    return Response({"message": "Inquiry received"}, status=status.HTTP_201_CREATED)
 
 
 @api_view(['POST'])

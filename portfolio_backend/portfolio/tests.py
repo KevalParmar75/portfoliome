@@ -253,3 +253,46 @@ class SecurityHardeningTests(TestCase):
     def test_admin_not_at_default_path(self):
         resp = self.client.get('/admin/login/')
         self.assertEqual(resp.status_code, 404)
+
+    def test_freelance_inquiry_emails_without_saving_to_db(self):
+        from unittest.mock import patch
+        from django.test import override_settings
+
+        payload = {
+            "name": "Alex Client",
+            "email": "alex@client.example",
+            "company": "Acme Corp",
+            "engagement_type": "RAG & Knowledge Engineering",
+            "scope": "Need grounded document search across 2k PDFs.",
+        }
+
+        with override_settings(RESEND_API_KEY="re_test_key", RECEIVER_EMAIL="keval@example.com"):
+            with patch("portfolio.views.resend.Emails.send") as mock_send:
+                resp = self.api_client.post("/api/freelance-inquire/", data=payload, format="json")
+
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(CollaborationInquiry.objects.count(), 0)
+        mock_send.assert_called_once()
+        sent_params = mock_send.call_args[0][0]
+        self.assertEqual(sent_params["to"], ["keval@example.com"])
+        self.assertEqual(sent_params["reply_to"], ["alex@client.example"])
+        self.assertIn("Alex Client", sent_params["subject"])
+        self.assertIn("Need grounded document search", sent_params["text"])
+
+    def test_freelance_inquiry_returns_503_when_email_fails(self):
+        from unittest.mock import patch
+        from django.test import override_settings
+
+        payload = {
+            "name": "Alex Client",
+            "email": "alex@client.example",
+            "engagement_type": "AI Application Engineering",
+            "scope": "Build an AI MVP web app.",
+        }
+
+        with override_settings(RESEND_API_KEY="re_test_key", RECEIVER_EMAIL="keval@example.com"):
+            with patch("portfolio.views.resend.Emails.send", side_effect=RuntimeError("boom")):
+                resp = self.api_client.post("/api/freelance-inquire/", data=payload, format="json")
+
+        self.assertEqual(resp.status_code, 503)
+        self.assertEqual(CollaborationInquiry.objects.count(), 0)
