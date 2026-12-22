@@ -1,28 +1,152 @@
-import { lazy, Suspense, useEffect, useState, useRef, type FormEvent } from "react";
-import { useLocation } from "react-router-dom";
-import { motion, AnimatePresence, useScroll, useSpring, useTransform } from "framer-motion";
-import { FaClipboardList, FaClock, FaCompass, FaPaperPlane, FaBrain, FaChevronDown } from "react-icons/fa";
+import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { motion, AnimatePresence, useScroll, useSpring } from "framer-motion";
+import { FaBrain, FaGithub, FaLinkedin, FaPaperPlane } from "react-icons/fa";
+import { SiX } from "react-icons/si";
+import { FiCheck, FiMessageSquare } from "react-icons/fi";
 import Navbar from "../components/Navbar";
-import { LiquidChatOrb, LiquidGlassCard, LiquidGlassPill, LiquidLensFilter } from "../components/LiquidGlass";
+import {
+  LiquidChatOrb,
+  LiquidGlassCard,
+  LiquidGlassPill,
+  LiquidLensFilter,
+} from "../components/LiquidGlass";
 import { useCardLensMap } from "../hooks/useLensMap";
 import api from "../api/axios";
 import { COLLABORATE_SCHEMA, PAGE_SEO, setPageMetadata } from "../seo";
+import freelanceChatContext from "../data/freelanceChatContext";
 
 const ChatModal = lazy(() => import("../components/ChatModal"));
 const AsciiKoiCanvas = lazy(() => import("../components/AsciiKoiCanvas"));
 const LiquidGlassCursor = lazy(() => import("../components/LiquidGlassCursor"));
+const PixelCard = lazy(() => import("../components/PixelCard"));
+
+const EASE = [0.22, 1, 0.36, 1] as const;
+const MAX_MESSAGE_LEN = 3500;
+const isInquiryRateLimited = () =>
+  Date.now() - Number(localStorage.getItem("lastInquiry") ?? 0) < 30_000;
+const recordInquirySent = () => localStorage.setItem("lastInquiry", String(Date.now()));
+
+type IntentId = "freelance" | "hiring" | "consulting" | "hello";
+
+interface IntentConfig {
+  id: IntentId;
+  label: string;
+  engagementType: string;
+  formTitle: string;
+  contextHeading: string;
+  contextSummary: string;
+  checklist: string[];
+  companyLabel: string;
+  companyPlaceholder: string;
+  extraLabel?: string;
+  extraPlaceholder?: string;
+  messageLabel: string;
+  messagePlaceholder: string;
+  submitLabel: string;
+}
+
+const INTENTS: IntentConfig[] = [
+  {
+    id: "freelance",
+    label: "Freelance",
+    engagementType: "Freelance Project",
+    formTitle: "Tell me about the build",
+    contextHeading: "Scoping a freelance build",
+    contextSummary:
+      "Useful context helps me give honest feasibility feedback and realistic next steps on the first reply.",
+    checklist: [
+      "What problem or workflow you want to solve",
+      "Target timeline and whether it is an MVP or integration",
+      "Any existing stack, APIs, or data sources",
+    ],
+    companyLabel: "Company or project",
+    companyPlaceholder: "Optional — company or product name",
+    extraLabel: "Timeline & stack",
+    extraPlaceholder: "e.g. 4–6 weeks, React + Django / OpenAI",
+    messageLabel: "Project details",
+    messagePlaceholder: "Share what you want to build, key goals, and any constraints...",
+    submitLabel: "Send project inquiry",
+  },
+  {
+    id: "hiring",
+    label: "Hiring / Role",
+    engagementType: "Full-Time Role / Internship",
+    formTitle: "Share the opportunity",
+    contextHeading: "Open to strong engineering teams",
+    contextSummary:
+      "Interested in AI engineering, agentic systems, and full-stack product roles where shipping quality matters.",
+    checklist: [
+      "Role title, team focus, and location or remote setup",
+      "Link to the job description or company site",
+      "Primary stack and the problems the team is tackling",
+    ],
+    companyLabel: "Company / Team",
+    companyPlaceholder: "Optional — organization name",
+    extraLabel: "Role & link",
+    extraPlaceholder: "e.g. AI Engineer — link to JD",
+    messageLabel: "About the role",
+    messagePlaceholder: "Share a quick overview of the team, product, and what you are looking for...",
+    submitLabel: "Send role details",
+  },
+  {
+    id: "consulting",
+    label: "Consulting",
+    engagementType: "Technical Consulting",
+    formTitle: "Describe the bottleneck",
+    contextHeading: "Focused technical reviews",
+    contextSummary:
+      "Architecture checks, RAG accuracy tuning, agent reliability, or cost/latency tradeoffs on an existing stack.",
+    checklist: [
+      "Where the current AI workflow slows down or breaks",
+      "Current model provider, framework, and data pipeline",
+      "What a good outcome looks like in the next few weeks",
+    ],
+    companyLabel: "Company or product",
+    companyPlaceholder: "Optional — product name",
+    extraLabel: "Current stack / bottleneck",
+    extraPlaceholder: "e.g. LangGraph latency, RAG retrieval quality",
+    messageLabel: "What you need help with",
+    messagePlaceholder: "Describe the technical challenge, constraints, and what you have tried so far...",
+    submitLabel: "Request consulting note",
+  },
+  {
+    id: "hello",
+    label: "Just say hello",
+    engagementType: "Other",
+    formTitle: "Write a quick note",
+    contextHeading: "Say hello or connect",
+    contextSummary:
+      "Questions about an open-source project, technical collaborations, or just want to connect — happy to hear from you.",
+    checklist: [
+      "Open-source feedback or collaboration ideas",
+      "Questions about Saptri, Optimus, or other builds",
+      "Direct notes — no formal brief needed",
+    ],
+    companyLabel: "Affiliation",
+    companyPlaceholder: "Optional — company, school, or handle",
+    messageLabel: "Message",
+    messagePlaceholder: "What's on your mind?",
+    submitLabel: "Send message",
+  },
+];
+
+const DIRECT_LINKS = [
+  { label: "GitHub", href: "https://github.com/KevalParmar75", icon: FaGithub },
+  { label: "LinkedIn", href: "https://www.linkedin.com/in/keval-parmar234/", icon: FaLinkedin },
+  { label: "Twitter / X", href: "https://x.com/KevalParmar75?t=AvvWpJAM4Ek1sNCp8IRQ0A&s=09", icon: SiX },
+];
 
 // ─── Film Grain ───────────────────────────────────────────────────────────────
 const Grain = () => (
   <div
+    aria-hidden="true"
     className="pointer-events-none fixed inset-0 z-[80] opacity-[0.05] mix-blend-overlay"
     style={{
-      backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E/svg%3E")`,
+      backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
     }}
   />
 );
-
-const EASE = [0.22, 1, 0.36, 1] as const;
 
 // ─── Scroll progress bar ──────────────────────────────────────────────────────
 const ScrollProgress = () => {
@@ -30,114 +154,44 @@ const ScrollProgress = () => {
   const scaleX = useSpring(scrollYProgress, { stiffness: 140, damping: 28, mass: 0.4 });
   return (
     <motion.div
+      aria-hidden="true"
       className="fixed top-0 left-0 right-0 h-[2px] z-[96] origin-left bg-gradient-to-r from-transparent via-vermilion/70 to-vermilion/30"
       style={{ scaleX }}
     />
   );
 };
 
-// ─── Parallax hero (Koi pond shows through) ───────────────────────────────────
-const TITLE_WORDS: { word: string; accent: boolean }[] = [
-  { word: "Start", accent: false },
-  { word: "a", accent: false },
-  { word: "project", accent: false },
-  { word: "inquiry", accent: true },
-  { word: "or", accent: false },
-  { word: "say", accent: false },
-  { word: "hello.", accent: false },
-];
-
-const CollabHero = () => {
-  const ref = useRef<HTMLElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
-  const y = useTransform(scrollYProgress, [0, 1], [0, 140]);
-  const opacity = useTransform(scrollYProgress, [0, 0.85], [1, 0]);
-  const scrimOpacity = useTransform(scrollYProgress, [0, 1], [0.15, 0.55]);
-
-  return (
-    <section ref={ref} className="relative pt-36 md:pt-52 pb-20 md:pb-32 overflow-hidden">
-      <motion.div
-        style={{ opacity: scrimOpacity }}
-        className="absolute inset-0 bg-[#000000] pointer-events-none"
-      />
-
-      <motion.div
-        style={{ y, opacity }}
-        className="relative z-10 text-center max-w-3xl mx-auto px-6 will-change-transform"
-      >
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, ease: EASE, delay: 0.1 }}
-          className="flex justify-center items-center gap-4 mb-8"
-        >
-          <span className="h-px w-12 bg-gradient-to-r from-transparent to-vermilion/40" />
-          <span className="font-mono text-[11px] tracking-[0.35em] uppercase text-vermilion">
-            collaborate
-          </span>
-          <span className="h-px w-12 bg-gradient-to-r from-vermilion/40 to-transparent" />
-        </motion.div>
-
-        <h1
-          className="hero-display mb-6 md:mb-8 drop-shadow-[0_6px_28px_rgba(0,0,0,0.75)]"
-          aria-label="Start a project inquiry or say hello."
-        >
-          {TITLE_WORDS.map(({ word, accent }, i) => (
-            <span
-              key={i}
-              className="inline-block align-bottom pb-[0.08em] -mb-[0.08em] mr-[0.28em] last:mr-0"
-            >
-              <motion.span
-                className={`inline-block will-change-transform ${
-                  accent ? "font-serif italic font-normal text-vermilion" : ""
-                }`}
-                initial={{ y: 10, rotate: 1.2, opacity: 1 }}
-                animate={{ y: 0, rotate: 0, opacity: 1 }}
-                transition={{ duration: 0.65, ease: EASE, delay: i * 0.055 }}
-              >
-                {word}
-              </motion.span>
-            </span>
-          ))}
-        </h1>
-
-        <motion.p
-          initial={{ opacity: 1, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, ease: EASE, delay: 0.08 }}
-          className="text-ivory-soft text-sm md:text-lg font-light leading-relaxed max-w-xl mx-auto drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]"
-        >
-          Share your timeline, goals, or technical stack for freelance projects, consulting, or
-          engineering opportunities.
-        </motion.p>
-      </motion.div>
-    </section>
-  );
-};
-
 export default function Collaborate() {
   const location = useLocation();
-  const routeService = (location.state as { selectedService?: string } | null)?.selectedService ?? "";
+  const routeService =
+    (location.state as { selectedService?: string } | null)?.selectedService ?? "";
   const [selectedService, setSelectedService] = useState(routeService);
   const [prevRouteService, setPrevRouteService] = useState(routeService);
+  const [intentId, setIntentId] = useState<IntentId>("freelance");
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [hasOpenedChat, setHasOpenedChat] = useState(false);
-  const [status, setStatus] = useState("idle"); // idle, submitting, success
+  const [status, setStatus] = useState<"idle" | "submitting" | "success">("idle");
   const [showEffects, setShowEffects] = useState(false);
   const [showCursor, setShowCursor] = useState(false);
   const lensMapUrl = useCardLensMap();
+
+  const [formData, setFormData] = useState({
+    name: "",
+    company: "",
+    email: "",
+    extra: "",
+    scope: "",
+  });
+  const [trap, setTrap] = useState("");
+  const [error, setError] = useState("");
 
   if (routeService !== prevRouteService) {
     setPrevRouteService(routeService);
     if (routeService) {
       setSelectedService(routeService);
+      setIntentId("freelance");
     }
   }
-
-  const openChat = () => {
-    setHasOpenedChat(true);
-    setIsChatOpen(true);
-  };
 
   useEffect(() => {
     setPageMetadata({ ...PAGE_SEO.collaborate, structuredData: COLLABORATE_SCHEMA });
@@ -151,111 +205,88 @@ export default function Collaborate() {
     return () => window.cancelAnimationFrame(frame);
   }, []);
 
-  // Custom Dropdown State
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const openChat = () => {
+    setHasOpenedChat(true);
+    setIsChatOpen(true);
+  };
 
-  useEffect(() => {
-    if (!isDropdownOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setIsDropdownOpen(false);
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isDropdownOpen]);
-  const [formData, setFormData] = useState({
-    name: "",
-    company: "",
-    email: "",
-    scope: "",
-    engagement: "Freelance Project",
-  });
-  // Bots fill every input they find; humans never see this one.
-  const [trap, setTrap] = useState("");
-  const [error, setError] = useState("");
+  const activeIntent = INTENTS.find((item) => item.id === intentId) ?? INTENTS[0];
 
-  const engagementOptions = [
-    "Freelance Project",
-    "Full-Time Role / Internship",
-    "Technical Consulting",
-    "Other",
-  ];
-
-  const handleSubmit = async (e: FormEvent) => {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
 
-    // Silently accept and drop: don't tell the bot it was caught.
     if (trap) {
       setStatus("success");
       return;
     }
 
-    const lastSent = Number(localStorage.getItem("lastInquiry") ?? 0);
-    if (Date.now() - lastSent < 30_000) {
-      setError("Please wait 30 seconds before sending another inquiry.");
+    if (isInquiryRateLimited()) {
+      setError("Please wait 30 seconds before sending another message.");
       return;
     }
 
     setError("");
     setStatus("submitting");
 
+    const parts = [
+      selectedService && `[Selected Service: ${selectedService}]`,
+      formData.extra.trim() && `${activeIntent.extraLabel ?? "Details"}: ${formData.extra.trim()}`,
+      formData.scope.trim(),
+    ].filter(Boolean);
+
     try {
-      const formattedScope = selectedService
-        ? `[Selected Service: ${selectedService}]\n${formData.scope}`
-        : formData.scope;
       await api.post("inquire/", {
-        name: formData.name,
-        company: formData.company,
-        email: formData.email,
-        engagement_type: formData.engagement,
-        scope: formattedScope,
+        name: formData.name.trim(),
+        company: formData.company.trim(),
+        email: formData.email.trim(),
+        engagement_type: activeIntent.engagementType,
+        scope: parts.join("\n\n"),
       });
-      localStorage.setItem("lastInquiry", String(Date.now()));
+      recordInquirySent();
       setStatus("success");
       setSelectedService("");
-      setFormData({
-        name: "",
-        company: "",
-        email: "",
-        scope: "",
-        engagement: "Freelance Project",
-      });
-    } catch (err) {
-      console.error("Failed to send inquiry", err);
+      setFormData({ name: "", company: "", email: "", extra: "", scope: "" });
+    } catch {
       setStatus("idle");
-      setError("System error. Please try again.");
+      setError("Could not send your message right now. Please try again shortly.");
     }
   };
 
-  const inquiryNotes = [
-    {
-      icon: <FaCompass className="text-vermilion text-xl" />,
-      title: "Project Scoping",
-      desc: "Every inquiry begins with a brief scoping exchange to clarify your goals, constraints, and milestones before code is written.",
-    },
-    {
-      icon: <FaClock className="text-vermilion text-xl" />,
-      title: "Engagement Options",
-      desc: "Open to freelance projects, technical consulting, and full-time or internship roles. Replies typically arrive within 24 hours.",
-    },
-    {
-      icon: <FaClipboardList className="text-ivory-faint text-xl" />,
-      title: "What to Include",
-      desc: "Mention your target timeline, current stack, and whether you need a prototype, API integration, or full-stack web application.",
-    },
-  ];
+  const aiCardInner = (
+    <div className="p-6 sm:p-7">
+      <div className="flex flex-col items-start gap-4">
+        <div>
+          <h3 className="font-serif text-2xl italic font-normal text-ivory">
+            Not sure where to start?
+          </h3>
+          <p className="mt-1.5 text-sm leading-relaxed text-ivory-soft">
+            Ask my AI assistant to clarify scope, stack, or fit first.
+          </p>
+        </div>
+        <LiquidGlassPill
+          onClick={openChat}
+          variant="secondary"
+          className="shrink-0 min-h-11 px-6 py-3 text-sm font-medium text-ivory whitespace-nowrap"
+        >
+          <FiMessageSquare className="text-vermilion text-sm shrink-0" aria-hidden="true" />
+          <span>Open AI assistant</span>
+        </LiquidGlassPill>
+      </div>
+    </div>
+  );
 
   return (
     <motion.div
       initial={false}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.4 }}
-      className={`relative min-h-screen bg-[#000000] text-ivory overflow-x-hidden ${showCursor ? "custom-cursor-wrapper" : ""}`}
+      transition={{ duration: 0.35 }}
+      className={`relative min-h-screen bg-[#000000] text-ivory overflow-x-hidden ${
+        showCursor ? "custom-cursor-wrapper" : ""
+      }`}
     >
-      {/* ── Shared SVG Optical Refraction Filter for Cards & Inputs ── */}
       <LiquidLensFilter id="collab-liquid-glass" mapUrl={lensMapUrl} />
 
-      {/* ── Background: Live ASCII Koi Fish Pond & Cursor ── */}
       {showEffects && (
         <Suspense fallback={null}>
           <AsciiKoiCanvas />
@@ -263,357 +294,413 @@ export default function Collaborate() {
         </Suspense>
       )}
 
-      {/* Ambient gradient glow in center water */}
-      <div className="fixed inset-0 pointer-events-none z-0 bg-[radial-gradient(circle_at_50%_30%,rgba(233,130,89,0.05)_0%,transparent_70%)]" />
+      <div className="fixed inset-0 pointer-events-none z-0 bg-[radial-gradient(circle_at_50%_24%,rgba(233,130,89,0.055)_0%,transparent_68%)]" />
 
       <Navbar />
       <ScrollProgress />
       <Grain />
 
-      {/* ── Main Content (Hero + Inquiry Grid) ── */}
-      <main id="main-content" className="relative z-10">
-        <CollabHero />
-
-        <div className="pb-24 pt-4 md:pt-8">
-          <section className="relative flex flex-col items-center justify-start px-6 md:px-10 max-w-6xl mx-auto">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 md:gap-16 w-full">
-            {/* Left Column: Inquiry Notes & AI Closer */}
-            <div className="lg:col-span-6 xl:col-span-7 space-y-12">
-              <div>
-                <motion.h2
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.2, ease: EASE }}
-                  className="font-mono text-[11px] text-vermilion tracking-[0.35em] uppercase mb-6 flex items-center gap-4"
-                >
-                  <span className="h-px bg-white/[0.12] flex-grow max-w-[40px]" />
-                  Before You Reach Out
-                </motion.h2>
-
-                <div className="space-y-4">
-                  {inquiryNotes.map((note, idx) => (
-                    <motion.div
-                      key={idx}
-                      initial={{ opacity: 0, y: 24 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: 0.3 + idx * 0.12, duration: 0.7, ease: EASE }}
-                    >
-                      <LiquidGlassCard borderRadius={20} contentClassName="flex flex-col" className="p-6 md:p-7 group transition-transform duration-500 hover:-translate-y-0.5" zoom={0.86}>
-                        <div className="grid grid-cols-[auto_auto_1fr] gap-4 md:gap-5 items-start">
-                          <span className="font-mono text-xs text-vermilion/90 tracking-[0.25em] tabular-nums pt-2">
-                            0{idx + 1}
-                          </span>
-                          <div className="liquid-icon-box w-11 h-11 rounded-2xl flex items-center justify-center shrink-0" aria-hidden="true">
-                            {note.icon}
-                          </div>
-                          <div>
-                            <h3 className="text-xl md:text-2xl font-serif italic font-normal text-ivory mb-1.5 transition-transform duration-500 group-hover:translate-x-1 drop-shadow-[0_1px_6px_rgba(0,0,0,0.8)]">
-                              {note.title}
-                            </h3>
-                            <p className="text-sm font-normal text-ivory-soft leading-relaxed transition-transform duration-500 group-hover:translate-x-1">
-                              {note.desc}
-                            </p>
-                          </div>
-                        </div>
-                      </LiquidGlassCard>
-                    </motion.div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Liquid Glass AI Closer Box */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.6, ease: EASE }}
-              >
-                <LiquidGlassCard borderRadius={22} contentClassName="flex flex-col" className="p-7 md:p-8">
-                  <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
-                    <div>
-                      <h3 className="text-ivory font-normal mb-1 font-serif italic text-xl md:text-2xl drop-shadow-[0_1px_6px_rgba(0,0,0,0.8)]">
-                        Not sure where to start?
-                      </h3>
-                      <p className="text-sm text-vermilion font-medium">
-                        Ask my AI assistant to scope your stack.
-                      </p>
-                    </div>
-                    <LiquidGlassPill
-                      onClick={openChat}
-                      variant="secondary"
-                      className="px-6 py-3.5 text-sm font-medium text-ivory whitespace-nowrap min-h-[44px]"
-                    >
-                      <FaBrain className="text-vermilion text-sm" aria-hidden="true" />
-                      <span>Ask my AI assistant</span>
-                    </LiquidGlassPill>
-                  </div>
-                </LiquidGlassCard>
-              </motion.div>
+      <main
+        id="main-content"
+        className="relative z-10 mx-auto max-w-6xl px-6 pb-20 pt-24 sm:px-8 md:px-10 md:pt-28"
+      >
+        {/* ── Compact Above-the-Fold Header + Intent Switcher ─────────── */}
+        <section className="mb-8 md:mb-10">
+          <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-2xl">
+              <h1 className="hero-display drop-shadow-[0_6px_28px_rgba(0,0,0,0.75)]">
+                Let&apos;s start a{" "}
+                <span className="font-serif italic font-normal text-vermilion">
+                  conversation.
+                </span>
+              </h1>
+              <p className="mt-3 max-w-[54ch] text-sm leading-relaxed text-ivory-soft md:text-base">
+                Pick what brings you here — the form adapts to match. Replies usually
+                arrive within 24 hours.
+              </p>
             </div>
 
-            {/* Right Column: The Liquid Glass Inquiry Form */}
-            <motion.div
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.4, ease: EASE }}
-              className="lg:col-span-6 xl:col-span-5"
+            <div
+              role="group"
+              aria-label="Reason for reaching out"
+              className="flex flex-wrap gap-2 lg:shrink-0"
             >
-              <LiquidGlassCard
-                allowOverflow={true}
-                borderRadius={26}
-                contentClassName="flex flex-col"
-                className="p-8 md:p-10 min-h-[480px]"
-              >
-                <div className="flex items-center justify-between border-b border-white/[0.08] pb-4 mb-8">
-                  <h2 className="text-2xl font-serif italic font-normal text-ivory drop-shadow-[0_1px_6px_rgba(0,0,0,0.8)]">
-                    Project Inquiry
-                  </h2>
-                  <span className="w-2 h-2 rounded-full bg-vermilion shadow-[0_0_8px_#E98259]" aria-hidden="true" />
-                </div>
+              {INTENTS.map((intent) => {
+                const active = intentId === intent.id;
+                return (
+                  <LiquidGlassPill
+                    key={intent.id}
+                    variant={active ? "primary" : "secondary"}
+                    onClick={() => {
+                      setIntentId(intent.id);
+                      if (status === "success") setStatus("idle");
+                      if (error) setError("");
+                    }}
+                    className={`min-h-10 px-4 py-2 font-mono text-[11px] uppercase tracking-[0.14em] whitespace-nowrap ${
+                      active ? "text-ivory" : "text-ivory-dim hover:text-ivory"
+                    }`}
+                  >
+                    <span>{intent.label}</span>
+                  </LiquidGlassPill>
+                );
+              })}
+            </div>
+          </div>
+        </section>
 
-                <AnimatePresence mode="wait">
-                  {status === "success" ? (
-                    <motion.div
-                      key="success"
-                      initial={{ opacity: 0, scale: 0.95 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.95 }}
-                      className="py-10 flex flex-col items-center justify-center text-center flex-grow"
+        {/* ── Main Two-Column Grid (Form visible on first screen) ─────── */}
+        <section className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10">
+          {/* Left Column: Dynamic Context + Direct Channels + PixelCard AI */}
+          <div className="space-y-5 lg:col-span-5">
+            <LiquidGlassCard borderRadius={24} zoom={0.86} className="p-6 sm:p-7">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activeIntent.id}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.22, ease: EASE }}
+                >
+                  <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-vermilion">
+                    {activeIntent.engagementType}
+                  </span>
+                  <h2 className="mt-2 font-serif text-2xl italic font-normal text-ivory md:text-[1.75rem]">
+                    {activeIntent.contextHeading}
+                  </h2>
+                  <p className="mt-2.5 text-sm leading-relaxed text-ivory-soft">
+                    {activeIntent.contextSummary}
+                  </p>
+
+                  <ul className="mt-5 space-y-2.5 border-t border-white/[0.08] pt-5">
+                    {activeIntent.checklist.map((item) => (
+                      <li
+                        key={item}
+                        className="flex items-start gap-2.5 text-sm text-ivory-muted"
+                      >
+                        <FiCheck
+                          aria-hidden="true"
+                          className="mt-1 shrink-0 text-vermilion"
+                          size={14}
+                        />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </motion.div>
+              </AnimatePresence>
+
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-5 text-xs">
+                <div className="flex flex-wrap items-center gap-4">
+                  {DIRECT_LINKS.map(({ label, href, icon: Icon }) => (
+                    <a
+                      key={label}
+                      href={href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-ivory-soft transition-colors hover:text-vermilion"
                     >
-                      <div className="relative mb-8 mt-4" aria-hidden="true">
-                        <div className="absolute inset-0 rounded-full border border-vermilion/35 animate-ping opacity-40" />
-                        <div className="absolute inset-[-15px] rounded-full border border-vermilion/20 animate-pulse opacity-30" />
-                        <div className="liquid-icon-box relative w-20 h-20 rounded-full flex items-center justify-center">
-                          <FaPaperPlane className="text-vermilion text-2xl ml-[-2px] mt-[2px]" />
+                      <Icon aria-hidden="true" className="text-sm" />
+                      <span>{label}</span>
+                    </a>
+                  ))}
+                </div>
+                <Link
+                  to="/freelance"
+                  className="font-mono text-[10px] uppercase tracking-[0.14em] text-vermilion transition-colors hover:text-ivory"
+                >
+                  Services
+                </Link>
+              </div>
+            </LiquidGlassCard>
+
+            {/* AI Assistant Card with transparent PixelCard inside LiquidGlass */}
+            <LiquidGlassCard borderRadius={24} className="overflow-hidden">
+              <Suspense fallback={aiCardInner}>
+                <PixelCard
+                  colors={["#f8fafc", "#f1f5f9", "#cbd5e1"]}
+                  glowColor="#cbd5e1"
+                  shape="square"
+                  origin="center"
+                  gap={5}
+                  pixelSize={2}
+                  speed={35}
+                  revealDuration={600}
+                  spotlight={0.5}
+                  glow={0.5}
+                  opacity={0.3}
+                  fade={0.7}
+                  trigger="hover"
+                  radius={24}
+                  clickPulse
+                  intro
+                  noFocus
+                  theme="dark"
+                  className="collab-pixel-card"
+                >
+                  {aiCardInner}
+                </PixelCard>
+              </Suspense>
+            </LiquidGlassCard>
+          </div>
+
+          {/* Right Column: Adaptive Liquid Glass Form */}
+          <div className="lg:col-span-7">
+            <LiquidGlassCard borderRadius={26} className="p-6 sm:p-8 md:p-9">
+              <div className="mb-6 flex items-center justify-between border-b border-white/[0.08] pb-4">
+                <h2 className="font-serif text-2xl italic font-normal text-ivory">
+                  {activeIntent.formTitle}
+                </h2>
+                <span
+                  className="h-2 w-2 rounded-full bg-vermilion shadow-[0_0_8px_#E98259]"
+                  aria-hidden="true"
+                />
+              </div>
+
+              <AnimatePresence mode="wait">
+                {status === "success" ? (
+                  <motion.div
+                    key="success"
+                    role="status"
+                    initial={{ opacity: 0, scale: 0.96 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    className="flex min-h-[380px] flex-col items-center justify-center py-8 text-center"
+                  >
+                    <div
+                      className="liquid-icon-box mb-6 flex h-16 w-16 items-center justify-center rounded-full text-vermilion"
+                      aria-hidden="true"
+                    >
+                      <FaPaperPlane className="text-xl" />
+                    </div>
+                    <h3 className="font-serif text-3xl italic font-normal text-ivory">
+                      Message sent
+                    </h3>
+                    <p className="mt-3 max-w-sm text-sm leading-relaxed text-ivory-soft">
+                      Thanks for reaching out. I&apos;ll review your note and get back to
+                      you by email, usually within 24 hours.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setStatus("idle")}
+                      className="mt-8 inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-ivory-soft transition-colors hover:border-vermilion/55 hover:text-ivory cursor-pointer"
+                    >
+                      Send another message
+                    </button>
+                  </motion.div>
+                ) : (
+                  <motion.form
+                    key="form"
+                    onSubmit={handleSubmit}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="space-y-5"
+                    aria-busy={status === "submitting"}
+                  >
+                    {selectedService && (
+                      <div className="flex items-center justify-between gap-3 rounded-xl border border-vermilion/30 bg-vermilion/[0.08] px-3.5 py-2.5">
+                        <div className="min-w-0">
+                          <span className="block font-mono text-[10px] uppercase tracking-[0.16em] text-vermilion">
+                            Selected service
+                          </span>
+                          <span className="block truncate text-sm text-ivory">
+                            {selectedService}
+                          </span>
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedService("")}
+                          aria-label="Clear selected service"
+                          className="flex min-h-[34px] min-w-[34px] shrink-0 items-center justify-center rounded-md text-ivory-muted transition-colors hover:bg-white/[0.08] hover:text-ivory cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Honeypot */}
+                    <input
+                      type="text"
+                      name="website"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      aria-hidden="true"
+                      value={trap}
+                      onChange={(e) => setTrap(e.target.value)}
+                      className="absolute left-[-9999px] h-px w-px opacity-0"
+                    />
+
+                    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor="collab-name"
+                          className="mb-2 block font-mono text-[11px] uppercase tracking-[0.16em] text-ivory-muted"
+                        >
+                          Name <span className="text-vermilion" aria-hidden="true">*</span>
+                        </label>
+                        <input
+                          id="collab-name"
+                          type="text"
+                          required
+                          autoComplete="name"
+                          maxLength={255}
+                          value={formData.name}
+                          onChange={(e) =>
+                            setFormData({ ...formData, name: e.target.value })
+                          }
+                          className="liquid-input w-full rounded-xl px-4 py-3 text-base text-ivory placeholder:text-ivory-faint focus:outline-none sm:text-sm"
+                          placeholder="Your name"
+                        />
                       </div>
 
-                      <h3 className="text-2xl font-serif italic font-normal mb-3 text-ivory">
-                        Transmission Received
-                      </h3>
-                      <p className="text-sm text-ivory-soft font-normal leading-relaxed max-w-[260px] mx-auto">
-                        I will review your architecture parameters and initialize contact shortly.
-                      </p>
-
-                      <button
-                        type="button"
-                        onClick={() => setStatus("idle")}
-                        className="mt-10 min-h-[44px] px-4 text-[11px] font-mono text-vermilion hover:text-ivory tracking-[0.2em] uppercase transition-colors cursor-pointer"
-                      >
-                        [ Send Another ]
-                      </button>
-                    </motion.div>
-                  ) : (
-                    <motion.form
-                      key="form"
-                      onSubmit={handleSubmit}
-                      className="space-y-5 flex-grow flex flex-col justify-between"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                    >
-                      <div className="space-y-5">
-                        {selectedService && (
-                          <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-vermilion/[0.08] border border-vermilion/30">
-                            <div className="min-w-0">
-                              <span className="block font-mono text-[11px] uppercase tracking-widest text-vermilion">
-                                Selected Service
-                              </span>
-                              <span className="block text-sm text-ivory truncate">
-                                {selectedService}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setSelectedService("")}
-                              aria-label="Clear selected service"
-                              className="text-ivory-muted hover:text-ivory text-sm font-mono min-w-[36px] min-h-[36px] flex items-center justify-center rounded-md hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
-                            >
-                              ×
-                            </button>
-                          </div>
-                        )}
+                      <div>
+                        <label
+                          htmlFor="collab-email"
+                          className="mb-2 block font-mono text-[11px] uppercase tracking-[0.16em] text-ivory-muted"
+                        >
+                          Email <span className="text-vermilion" aria-hidden="true">*</span>
+                        </label>
                         <input
-                          type="text"
-                          name="website"
-                          tabIndex={-1}
-                          autoComplete="off"
-                          aria-hidden="true"
-                          value={trap}
-                          onChange={(e) => setTrap(e.target.value)}
-                          className="absolute left-[-9999px] w-px h-px opacity-0"
+                          id="collab-email"
+                          type="email"
+                          required
+                          autoComplete="email"
+                          maxLength={254}
+                          value={formData.email}
+                          onChange={(e) =>
+                            setFormData({ ...formData, email: e.target.value })
+                          }
+                          className="liquid-input w-full rounded-xl px-4 py-3 text-base text-ivory placeholder:text-ivory-faint focus:outline-none sm:text-sm"
+                          placeholder="you@domain.com"
                         />
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                          <div>
-                            <label htmlFor="collab-name" className="block text-[11px] font-mono text-ivory-muted uppercase tracking-[0.18em] mb-2">
-                              Name
-                            </label>
-                            <input
-                              id="collab-name"
-                              type="text"
-                              required
-                              value={formData.name}
-                              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                              className="liquid-input w-full rounded-xl px-4 py-3 text-base sm:text-sm text-ivory placeholder:text-ivory/60 focus:outline-none"
-                              placeholder="John"
-                            />
-                          </div>
-                          <div>
-                            <label htmlFor="collab-company" className="block text-[11px] font-mono text-ivory-muted uppercase tracking-[0.18em] mb-2">
-                              Company
-                            </label>
-                            <input
-                              id="collab-company"
-                              type="text"
-                              required
-                              value={formData.company}
-                              onChange={(e) => setFormData({ ...formData, company: e.target.value })}
-                              className="liquid-input w-full rounded-xl px-4 py-3 text-base sm:text-sm text-ivory placeholder:text-ivory/60 focus:outline-none"
-                              placeholder="Acme AI"
-                            />
-                          </div>
-                        </div>
+                      </div>
+                    </div>
 
+                    <div
+                      className={`grid grid-cols-1 gap-5 ${
+                        activeIntent.extraLabel ? "sm:grid-cols-2" : ""
+                      }`}
+                    >
+                      <div>
+                        <label
+                          htmlFor="collab-company"
+                          className="mb-2 block font-mono text-[11px] uppercase tracking-[0.16em] text-ivory-muted"
+                        >
+                          {activeIntent.companyLabel}{" "}
+                          <span className="normal-case tracking-normal text-ivory-faint">
+                            (optional)
+                          </span>
+                        </label>
+                        <input
+                          id="collab-company"
+                          type="text"
+                          autoComplete="organization"
+                          maxLength={255}
+                          value={formData.company}
+                          onChange={(e) =>
+                            setFormData({ ...formData, company: e.target.value })
+                          }
+                          className="liquid-input w-full rounded-xl px-4 py-3 text-base text-ivory placeholder:text-ivory-faint focus:outline-none sm:text-sm"
+                          placeholder={activeIntent.companyPlaceholder}
+                        />
+                      </div>
+
+                      {activeIntent.extraLabel && (
                         <div>
-                          <label htmlFor="collab-email" className="block text-[11px] font-mono text-ivory-muted uppercase tracking-[0.18em] mb-2">
-                            Email
+                          <label
+                            htmlFor="collab-extra"
+                            className="mb-2 block font-mono text-[11px] uppercase tracking-[0.16em] text-ivory-muted"
+                          >
+                            {activeIntent.extraLabel}{" "}
+                            <span className="normal-case tracking-normal text-ivory-faint">
+                              (optional)
+                            </span>
                           </label>
                           <input
-                            id="collab-email"
-                            type="email"
-                            required
-                            value={formData.email}
-                            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                            className="liquid-input w-full rounded-xl px-4 py-3 text-base sm:text-sm text-ivory placeholder:text-ivory/60 focus:outline-none"
-                            placeholder="you@company.com"
-                          />
-                        </div>
-
-                        {/* ── CUSTOM LIQUID GLASS DROPDOWN ── */}
-                        <div className="relative z-30">
-                          <label id="collab-engagement-label" className="block text-[11px] font-mono text-ivory-muted uppercase tracking-[0.18em] mb-2">
-                            Engagement Type
-                          </label>
-
-                          <button
-                            type="button"
-                            aria-labelledby="collab-engagement-label"
-                            aria-haspopup="listbox"
-                            aria-expanded={isDropdownOpen}
-                            onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                            className={`liquid-input w-full min-h-[44px] rounded-xl px-4 py-3 text-base sm:text-sm text-ivory flex justify-between items-center cursor-pointer text-left ${isDropdownOpen ? "liquid-input-active" : ""}`}
-                          >
-                            <span>{formData.engagement}</span>
-                            <FaChevronDown
-                              aria-hidden="true"
-                              className={`text-xs text-vermilion transition-transform duration-300 ${isDropdownOpen ? "rotate-180" : "rotate-0"}`}
-                            />
-                          </button>
-
-                          <AnimatePresence>
-                            {isDropdownOpen && (
-                              <>
-                                <div
-                                  className="fixed inset-0 z-30"
-                                  onClick={() => setIsDropdownOpen(false)}
-                                />
-
-                                <motion.div
-                                  role="listbox"
-                                  aria-labelledby="collab-engagement-label"
-                                  initial={{ opacity: 0, y: -8, scale: 0.98 }}
-                                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                                  exit={{ opacity: 0, y: -8, scale: 0.98 }}
-                                  transition={{ duration: 0.18, ease: EASE }}
-                                  className="liquid-dropdown absolute top-[calc(100%+8px)] left-0 w-full z-40 rounded-xl overflow-hidden p-1.5"
-                                >
-                                  {engagementOptions.map((option, idx) => {
-                                    const active = formData.engagement === option;
-                                    return (
-                                      <button
-                                        key={idx}
-                                        type="button"
-                                        role="option"
-                                        aria-selected={active}
-                                        onClick={() => {
-                                          setFormData({ ...formData, engagement: option });
-                                          setIsDropdownOpen(false);
-                                        }}
-                                        className={`w-full text-left px-3.5 py-2.5 min-h-[44px] rounded-lg text-sm cursor-pointer transition-all flex items-center justify-between ${active
-                                          ? "bg-white/[0.1] text-ivory font-medium border border-white/[0.12]"
-                                          : "text-ivory-muted hover:bg-white/[0.05] hover:text-ivory"
-                                        }`}
-                                      >
-                                        <span>{option}</span>
-                                        {active && (
-                                          <span className="w-1.5 h-1.5 rounded-full bg-vermilion shadow-[0_0_6px_#E98259]" aria-hidden="true" />
-                                        )}
-                                      </button>
-                                    );
-                                  })}
-                                </motion.div>
-                              </>
-                            )}
-                          </AnimatePresence>
-                        </div>
-
-                        <div>
-                          <label htmlFor="collab-scope" className="block text-[11px] font-mono text-ivory-muted uppercase tracking-[0.18em] mb-2">
-                            Scope & Tech Stack
-                          </label>
-                          <textarea
-                            id="collab-scope"
-                            required
-                            rows={4}
-                            value={formData.scope}
-                            onChange={(e) => setFormData({ ...formData, scope: e.target.value })}
-                            className="liquid-input w-full rounded-xl px-4 py-3 text-base sm:text-sm text-ivory placeholder:text-ivory/60 focus:outline-none resize-none relative z-10"
-                            placeholder={
-                              selectedService
-                                ? `Share your goals and timeline for ${selectedService}...`
-                                : "Tell me about the architecture you want to build..."
+                            id="collab-extra"
+                            type="text"
+                            maxLength={255}
+                            value={formData.extra}
+                            onChange={(e) =>
+                              setFormData({ ...formData, extra: e.target.value })
                             }
+                            className="liquid-input w-full rounded-xl px-4 py-3 text-base text-ivory placeholder:text-ivory-faint focus:outline-none sm:text-sm"
+                            placeholder={activeIntent.extraPlaceholder}
                           />
                         </div>
-                      </div>
+                      )}
+                    </div>
 
-                      <div className="pt-4 relative z-10">
-                        <motion.button
+                    <div>
+                      <div className="mb-2 flex items-baseline justify-between gap-3">
+                        <label
+                          htmlFor="collab-scope"
+                          className="block font-mono text-[11px] uppercase tracking-[0.16em] text-ivory-muted"
+                        >
+                          {activeIntent.messageLabel}{" "}
+                          <span className="text-vermilion" aria-hidden="true">*</span>
+                        </label>
+                        <span className="font-mono text-[10px] tabular-nums text-ivory-faint">
+                          {formData.scope.length} / {MAX_MESSAGE_LEN}
+                        </span>
+                      </div>
+                      <textarea
+                        id="collab-scope"
+                        required
+                        rows={5}
+                        maxLength={MAX_MESSAGE_LEN}
+                        value={formData.scope}
+                        onChange={(e) =>
+                          setFormData({ ...formData, scope: e.target.value })
+                        }
+                        className="liquid-input w-full resize-y rounded-xl px-4 py-3 text-base text-ivory placeholder:text-ivory-faint focus:outline-none sm:text-sm"
+                        placeholder={
+                          selectedService
+                            ? `Share your goals and timeline for ${selectedService}...`
+                            : activeIntent.messagePlaceholder
+                        }
+                      />
+                    </div>
+
+                    <div className="pt-1">
+                      <div className="flex flex-wrap items-center justify-between gap-4">
+                        <button
                           type="submit"
                           disabled={status === "submitting"}
-                          whileHover={{ y: -2 }}
-                          whileTap={{ scale: 0.98 }}
-                          className="liquid-pill-btn liquid-pill-primary w-full min-h-[48px] py-3.5 rounded-xl text-ivory text-sm font-medium flex justify-center items-center gap-2.5 disabled:opacity-50 cursor-pointer"
+                          className="liquid-pill-btn liquid-pill-primary inline-flex min-h-12 w-full items-center justify-center gap-2.5 rounded-full px-8 text-sm font-medium text-ivory disabled:cursor-wait disabled:opacity-60 cursor-pointer sm:w-auto"
                         >
-                          {status === "submitting" ? (
-                            "Sending..."
-                          ) : (
-                            <>
-                              <span>Send project inquiry</span>
-                              <FaPaperPlane className="text-xs text-vermilion" aria-hidden="true" />
-                            </>
-                          )}
-                        </motion.button>
-                        {error && (
-                          <p role="alert" className="text-center text-[11px] text-vermilion font-mono tracking-wider uppercase mt-3">
-                            {error}
-                          </p>
-                        )}
-                        <p className="text-center text-[11px] text-vermilion mt-4 font-mono tracking-[0.18em] uppercase tabular-nums flex items-center justify-center gap-2">
-                          <span className="w-1.5 h-1.5 rounded-full bg-vermilion shadow-[0_0_6px_#E98259]" aria-hidden="true" />
-                          Responds within 24 hours.
-                        </p>
+                          <FaPaperPlane className="text-xs text-vermilion" aria-hidden="true" />
+                          <span>
+                            {status === "submitting"
+                              ? "Sending..."
+                              : activeIntent.submitLabel}
+                          </span>
+                        </button>
+
+                        <span className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-ivory-dim">
+                          <span
+                            className="h-1.5 w-1.5 rounded-full bg-vermilion shadow-[0_0_6px_#E98259]"
+                            aria-hidden="true"
+                          />
+                          Replies within 24h
+                        </span>
                       </div>
-                    </motion.form>
-                  )}
-                </AnimatePresence>
-              </LiquidGlassCard>
-            </motion.div>
+
+                      {error && (
+                        <p role="alert" className="mt-3 text-sm text-vermilion">
+                          {error}
+                        </p>
+                      )}
+                    </div>
+                  </motion.form>
+                )}
+              </AnimatePresence>
+            </LiquidGlassCard>
           </div>
-          </section>
-        </div>
+        </section>
       </main>
 
-      {/* ── Floating Spherical Liquid Glass Chat Orb ── */}
+      {/* ── Floating Chat Orb ─────────────────────────────────────────── */}
       <AnimatePresence>
         {!isChatOpen && (
           <motion.div
@@ -622,7 +709,7 @@ export default function Collaborate() {
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0 }}
             transition={{ type: "spring", stiffness: 260, damping: 22 }}
-            className="fixed bottom-6 right-6 md:bottom-10 md:right-10 z-[85]"
+            className="fixed bottom-6 right-6 z-[85] md:bottom-10 md:right-10"
           >
             <LiquidChatOrb onClick={openChat} />
           </motion.div>
@@ -635,27 +722,32 @@ export default function Collaborate() {
             isChatOpen ? (
               <div
                 role="status"
-                className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-full bg-black/80 border border-white/15 font-mono text-xs text-ivory-soft backdrop-blur-md"
+                className="fixed bottom-6 right-6 z-50 rounded-full border border-white/15 bg-black/80 px-4 py-2.5 font-mono text-xs text-ivory-soft backdrop-blur-md"
               >
-                Loading assistant...
+                <span className="inline-flex items-center gap-2">
+                  <FaBrain className="text-vermilion" aria-hidden="true" />
+                  Loading assistant...
+                </span>
               </div>
             ) : null
           }
         >
-          <ChatModal isOpen={isChatOpen} onClose={() => setIsChatOpen(false)} mode="sales" />
+          <ChatModal
+            isOpen={isChatOpen}
+            onClose={() => setIsChatOpen(false)}
+            mode="sales"
+            context={freelanceChatContext}
+          />
         </Suspense>
       )}
 
-      <footer className="relative z-10 py-8 text-center bg-[#000000]/60 backdrop-blur-md border-t border-white/[0.06]">
-        <p className="font-mono text-ivory-faint text-xs tracking-[0.2em] tabular-nums flex items-center justify-center gap-3">
+      <footer className="relative z-10 border-t border-white/[0.06] bg-[#000000]/60 py-8 text-center backdrop-blur-md">
+        <p className="flex items-center justify-center gap-3 font-mono text-xs tracking-[0.2em] tabular-nums text-ivory-faint">
           <span>© 2026 KEVAL_PARMAR</span>
-          <span className="w-1 h-1 rounded-full bg-white/10" aria-hidden="true" />
+          <span className="h-1 w-1 rounded-full bg-white/10" aria-hidden="true" />
           <span>POWERED_BY_AI</span>
         </p>
-
-        <span className="decal-easter-egg">
-          "to automate and overwrite..."
-        </span>
+        <span className="decal-easter-egg">"to automate and overwrite..."</span>
       </footer>
 
       <style>{`
@@ -664,33 +756,23 @@ export default function Collaborate() {
           .custom-cursor-wrapper * { cursor: none !important; }
         }
 
-        /* ── Hero Display & Section Titles (Matches Home & Freelance) ─ */
         .hero-display {
           font-family: var(--font-display);
           font-weight: 600;
-          font-size: clamp(2.45rem, 5.8vw, 4.75rem);
-          line-height: 1.06;
+          font-size: clamp(2.25rem, 4.6vw, 3.6rem);
+          line-height: 1.07;
           letter-spacing: -0.035em;
           color: var(--color-text-primary);
         }
         .hero-display .font-serif {
           letter-spacing: -0.02em;
         }
-        .display-title {
-          font-family: var(--font-serif);
-          font-weight: 400;
-          font-style: italic;
-          font-size: clamp(2.2rem, 6vw, 4.2rem);
-          letter-spacing: -0.02em;
-          line-height: 1.08;
-          color: var(--color-text-primary);
-        }
 
         /* ── Smoked Apple Liquid Glass Card ───────────────────────── */
         .liquid-glass-card {
           --mx: 50%;
           --my: 50%;
-          background: rgba(4, 8, 6, 0.34);
+          background: rgba(4, 8, 6, 0.36);
           backdrop-filter: url(#collab-liquid-glass) blur(2.5px) saturate(145%) brightness(0.75);
           -webkit-backdrop-filter: blur(3px) saturate(145%) brightness(0.75);
           border: 1px solid rgba(255, 255, 255, 0.09);
@@ -698,7 +780,7 @@ export default function Collaborate() {
             inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.22),
             inset 0 -1px 1.5px 0 rgba(255, 255, 255, 0.06),
             0 18px 44px -8px rgba(0, 0, 0, 0.65);
-          transition: border-color 0.35s ease, box-shadow 0.35s ease, transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+          transition: border-color 0.35s ease, box-shadow 0.35s ease;
         }
         .liquid-glass-card:hover {
           border-color: rgba(255, 255, 255, 0.14);
@@ -707,7 +789,6 @@ export default function Collaborate() {
             inset 0 -1.5px 2px 0 rgba(255, 255, 255, 0.08),
             0 22px 50px -8px rgba(0, 0, 0, 0.78);
         }
-
         .liquid-card-rim {
           position: absolute;
           inset: 0;
@@ -722,8 +803,8 @@ export default function Collaborate() {
           -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
           -webkit-mask-composite: xor;
           mask-composite: exclude;
+          z-index: 1;
         }
-
         .liquid-card-glare {
           position: absolute;
           inset: 0;
@@ -734,55 +815,58 @@ export default function Collaborate() {
           );
           opacity: 0;
           transition: opacity 0.3s ease;
+          z-index: 1;
         }
         .liquid-glass-card:hover .liquid-card-glare {
           opacity: 1;
         }
 
-        /* ── Liquid Glass Form Inputs & Dropdown ──────────────────── */
+        /* ── Transparent PixelCard inside Liquid Glass ────────────── */
+        .collab-pixel-card {
+          display: block !important;
+          width: 100% !important;
+          height: auto !important;
+          background: transparent !important;
+          box-shadow: none !important;
+        }
+        .collab-pixel-card > [data-rim] {
+          display: none;
+        }
+
+        /* ── Liquid Glass Inputs ──────────────────────────────────── */
         .liquid-input {
-          background: rgba(4, 8, 6, 0.42);
-          border: 1px solid rgba(255, 255, 255, 0.1);
+          color-scheme: dark;
+          background: rgba(4, 8, 6, 0.46);
+          border: 1px solid rgba(255, 255, 255, 0.11);
           box-shadow:
             inset 0 1px 2px rgba(0, 0, 0, 0.45),
             inset 0 1px 0.5px rgba(255, 255, 255, 0.12);
-          transition: all 0.25s ease;
+          transition: border-color 0.25s ease, box-shadow 0.25s ease;
         }
         .liquid-input:hover {
-          border-color: rgba(255, 255, 255, 0.18);
+          border-color: rgba(255, 255, 255, 0.19);
         }
-        .liquid-input:focus, .liquid-input:focus-visible, .liquid-input-active {
-          border-color: rgba(233, 130, 89, 0.55);
+        .liquid-input:focus,
+        .liquid-input:focus-visible {
+          border-color: rgba(233, 130, 89, 0.58);
           box-shadow:
             inset 0 1px 1px rgba(255, 255, 255, 0.22),
-            0 0 0 2px rgba(233, 130, 89, 0.25);
+            0 0 0 2px rgba(233, 130, 89, 0.22);
         }
 
-        .liquid-dropdown {
-          background: rgba(4, 8, 6, 0.9);
-          backdrop-filter: url(#collab-liquid-glass) blur(6px) saturate(150%);
-          -webkit-backdrop-filter: blur(8px) saturate(150%);
-          border: 1px solid rgba(255, 255, 255, 0.14);
-          box-shadow:
-            inset 0 1px 0.5px rgba(255, 255, 255, 0.25),
-            0 20px 50px rgba(0, 0, 0, 0.85);
-        }
-
-        /* ── Liquid Icon Box & Action Buttons ─────────────────────── */
         .liquid-icon-box {
-          /* No base background: pure glass */
-          border: 1px solid rgba(255, 255, 255, 0.11);
+          border: 1px solid rgba(255, 255, 255, 0.12);
           box-shadow:
             inset 0 1px 0.5px rgba(255, 255, 255, 0.24),
             0 4px 12px rgba(0, 0, 0, 0.35);
         }
 
-        /* ── Liquid Glass Pill CTA (Matches Home & Freelance) ─────── */
+        /* ── Liquid Pill Buttons ──────────────────────────────────── */
         .liquid-pill-btn {
           backdrop-filter: url(#apple-liquid-glass) blur(2.5px) saturate(145%) brightness(0.76);
           -webkit-backdrop-filter: blur(3px) saturate(145%) brightness(0.76);
           text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
-          transition: border-color 0.3s ease, box-shadow 0.3s ease;
+          transition: border-color 0.3s ease, box-shadow 0.3s ease, background-color 0.3s ease;
         }
         .liquid-pill-rim {
           position: absolute;
@@ -801,34 +885,35 @@ export default function Collaborate() {
           mask-composite: exclude;
           z-index: 1;
         }
-        .liquid-pill-secondary {
-          border: 1px solid rgba(255, 255, 255, 0.11);
-          box-shadow:
-            inset 0 1px 0.5px rgba(255, 255, 255, 0.22),
-            inset 0 -1px 1px rgba(255, 255, 255, 0.08),
-            0 10px 28px -4px rgba(0, 0, 0, 0.5);
-        }
-        .liquid-pill-secondary:hover {
-          border-color: rgba(255, 255, 255, 0.22);
-        }
         .liquid-pill-primary {
-          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(233, 130, 89, 0.14);
+          border: 1px solid rgba(233, 130, 89, 0.38);
           box-shadow:
             inset 0 1px 0.5px rgba(255, 255, 255, 0.28),
             inset 0 -1px 1.5px rgba(255, 255, 255, 0.08),
             0 10px 28px -4px rgba(0, 0, 0, 0.55);
         }
         .liquid-pill-primary:hover {
-          border-color: rgba(255, 255, 255, 0.3);
+          background: rgba(233, 130, 89, 0.22);
+          border-color: rgba(233, 130, 89, 0.58);
           box-shadow:
-            inset 0 1px 1px rgba(255, 255, 255, 0.38),
+            inset 0 1px 1px rgba(255, 255, 255, 0.36),
             inset 0 -1px 2px rgba(255, 255, 255, 0.1),
             0 14px 34px -4px rgba(0, 0, 0, 0.7);
         }
+        .liquid-pill-secondary {
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          box-shadow:
+            inset 0 1px 0.5px rgba(255, 255, 255, 0.22),
+            inset 0 -1px 1px rgba(255, 255, 255, 0.08),
+            0 10px 28px -4px rgba(0, 0, 0, 0.5);
+        }
+        .liquid-pill-secondary:hover {
+          border-color: rgba(255, 255, 255, 0.24);
+        }
 
-        /* ── Spherical Liquid Glass Chat Orb ───────────────────────── */
+        /* ── Floating Chat Orb ────────────────────────────────────── */
         .liquid-chat-orb {
-          /* No base background: pure glass */
           backdrop-filter: url(#orb-liquid-lens) blur(2px) saturate(145%) brightness(0.78);
           -webkit-backdrop-filter: blur(2.5px) saturate(145%) brightness(0.78);
           border: 1px solid rgba(255, 255, 255, 0.1);
