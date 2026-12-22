@@ -93,9 +93,9 @@ export const PAGE_SEO = {
     path: "/",
   },
   freelance: {
-    title: "Freelance AI Application & RAG Developer | Keval Parmar",
+    title: "AI Engineer & Full-Stack AI Development | Keval Parmar",
     description:
-      "Hire Keval Parmar for freelance RAG pipelines, LangGraph multi-agent workflows, cost-optimized LLM hosting, and full-stack AI web apps. Remote from India.",
+      "Independent AI Engineer for AI application development, agentic workflows, RAG systems, LLM integration, and full-stack product engineering. Based in India, working worldwide.",
     path: "/freelance",
   },
   collaborate: {
@@ -157,29 +157,54 @@ export const HOME_SCHEMA = {
 
 export const FREELANCE_FAQS = [
   {
-    question: "How do you price projects—fixed scope or hourly?",
+    question: "Do you work with startups and early-stage founders?",
     answer:
-      "Most projects are priced per milestone with a fixed scope defined upfront, so you know the exact cost before work begins. For ongoing engineering support, architecture audits, or iterative MVP sprints, I also offer weekly or monthly retainers.",
+      "Yes. I can work with founders and small teams to clarify requirements, choose a practical technical approach, and build an initial product. The scope and milestones are agreed before development starts.",
   },
   {
-    question: "Can you build AI features without locking us into expensive OpenAI/Azure bills?",
+    question: "Can you integrate AI into an existing application?",
     answer:
-      "Yes. Depending on your latency and privacy requirements, I can deploy open-weight models like Qwen 2.5 or Gemma via cost-effective inference providers (Groq, NVIDIA NIM) or self-host quantized models on your own VPS using Ollama and Docker—with automatic cloud fallback if needed.",
+      "Yes. I can assess the existing application and integrate an AI service or workflow through suitable APIs and backend boundaries. The approach depends on the current stack, data, security requirements, and expected behavior.",
   },
   {
-    question: "How fast can we go from idea to a working prototype?",
+    question: "Do you work with open-source and self-hosted LLMs?",
     answer:
-      "Focused RAG pipelines, custom agents, or automation workflows typically reach a testable prototype within 5 to 10 days. Full-stack AI web applications and MVPs generally take 2 to 4 weeks depending on integrations and UI complexity.",
+      "Yes. Open-weight and self-hosted models can be considered alongside hosted APIs. Model choice depends on quality needs, latency, privacy, available infrastructure, and operating cost.",
   },
   {
-    question: "Who owns the code, prompts, and infrastructure once it's built?",
+    question: "Who owns the source code and intellectual property?",
     answer:
-      "You own 100% of the codebase, system prompts, database schemas, and deployment configurations upon completion. Everything is delivered in your Git repository under your own cloud accounts with zero vendor lock-in.",
+      "Ownership and licensing terms are set out in the project agreement. The agreement also identifies any third-party libraries, model services, or other components with separate license terms.",
   },
   {
-    question: "We already have a backend/frontend—can you integrate just the AI layer?",
+    question: "How do you handle confidential business data?",
     answer:
-      "Absolutely. I can build the AI service as an isolated FastAPI or Django microservice with clean REST/streaming endpoints that plug directly into your existing Next.js, React, or mobile frontend.",
+      "Data handling and access requirements should be discussed before work begins. We can agree what data is necessary, how it may be accessed, and which model or hosting services are appropriate. Please do not submit confidential data in the initial inquiry form.",
+  },
+  {
+    question: "What happens if project requirements change?",
+    answer:
+      "We review the change, its effect on scope, cost, and timing, and agree on an updated plan before proceeding with the additional work.",
+  },
+  {
+    question: "Do you provide post-deployment maintenance?",
+    answer:
+      "Maintenance and follow-up engineering can be agreed as a separate engagement. The project agreement defines the included handoff and any continuing support; there is no unlimited support promise.",
+  },
+  {
+    question: "How are hosting, API, and infrastructure costs handled?",
+    answer:
+      "Third-party usage and hosting costs are scoped separately from engineering fees. Accounts, expected usage, and who pays each provider are clarified during planning and documented in the agreement.",
+  },
+  {
+    question: "Can you work with international clients?",
+    answer:
+      "Yes. I’m based in India and work remotely. Communication cadence, meeting overlap, deliverables, and payment arrangements are agreed for each project.",
+  },
+  {
+    question: "How do you price projects?",
+    answer:
+      "Pricing depends on scope, complexity, integrations, and infrastructure. After understanding the requirements, I’ll propose a scoped engagement with its fees and milestones before work begins. This page does not publish fixed prices.",
   },
 ] as const;
 
@@ -189,16 +214,17 @@ export const FREELANCE_SCHEMA = {
     PERSON_SCHEMA,
     {
       "@type": "Service",
-      name: "Freelance AI Application, RAG & Automation Development",
+      name: "AI Application Engineering and Full-Stack Development",
       serviceType: [
-        "RAG & Document Q&A",
-        "Multi-Agent & Tool-Calling Workflows",
-        "Cost-Optimized LLM Hosting & Inference",
-        "Full-Stack AI Web Apps & MVPs",
-        "Business Process & Outbound Automation",
+        "AI Application Development",
+        "AI Agent Development",
+        "RAG Development",
+        "LLM Integration",
+        "AI Workflow Automation",
+        "Full-Stack AI Development",
       ],
       description:
-        "RAG systems, multi-agent LangGraph workflows, cost-optimized LLM hosting, and full-stack AI web applications.",
+        "Independent engineering for AI applications, agentic workflows, RAG systems, LLM integration, and full-stack software products.",
       provider: { "@id": `${SITE_ORIGIN}/#person` },
       url: `${SITE_ORIGIN}${PAGE_SEO.freelance.path}`,
       areaServed: ["India", "Europe", "United States", "Worldwide"],
